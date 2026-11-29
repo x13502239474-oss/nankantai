@@ -1,0 +1,182 @@
+/* 比赛详情页样式：比分板与事件时间线 */
+
+.scoreboard-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 18px 16px 20px;
+  margin-bottom: 14px;
+}
+
+.scoreboard-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-bottom: 16px;
+}
+
+.scoreboard-main {
+  display: grid;
+  grid-template-columns: 1fr 96px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.scoreboard-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  min-width: 0;
+}
+
+.scoreboard-team-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
+  line-height: 1.3;
+}
+
+.scoreboard-team-role {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.scoreboard-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.scoreboard-score {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.scoreboard-score--live {
+  color: var(--color-live);
+}
+
+.scoreboard-vs {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.timeline-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+
+.timeline-heading {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.timeline-empty {
+  margin: 0;
+  padding: 20px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timeline-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-muted);
+}
+
+.timeline-minute {
+  min-width: 38px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.timeline-badge--goal {
+  background-color: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
+.timeline-badge--yellow {
+  background-color: rgba(234, 179, 8, 0.2);
+  color: #a16207;
+}
+
+.timeline-badge--red {
+  background-color: var(--color-live-soft);
+  color: var(--color-live);
+}
+
+.timeline-badge--sub {
+  background-color: rgba(59, 130, 246, 0.16);
+  color: #2563eb;
+}
+
+@media (prefers-color-scheme: dark) {
+  .timeline-badge--yellow {
+    background-color: rgba(250, 204, 21, 0.2);
+    color: #fde047;
+  }
+
+  .timeline-badge--sub {
+    background-color: rgba(96, 165, 250, 0.2);
+    color: #93c5fd;
+  }
+}
+
+.timeline-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.timeline-player {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.timeline-team {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
