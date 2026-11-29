@@ -1,15 +1,232 @@
-/** 比分页（T1 占位） */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { StateMessage } from '../components/StateMessage'
+import { TeamBadge } from '../components/TeamBadge'
+import { footballDataService } from '../services'
+import type { League, Match, Team } from '../types/football'
+import {
+  formatDateTabLabel,
+  formatKickoffTime,
+  getDateKey,
+  getTodayDateKey,
+} from '../utils/time'
+import './MatchesPage.css'
+
+/** 赛程与比分页：支持日期切换、联赛筛选与按联赛分组展示 */
 export function MatchesPage() {
+  const [leagues, setLeagues] = useState<League[]>([])
+  const [teams, setTeams] = useState<Team[]>([])
+  const [matches, setMatches] = useState<Match[]>([])
+  const [selectedDate, setSelectedDate] = useState<string>('')
+  const [selectedLeagueId, setSelectedLeagueId] = useState<string>('all')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const todayKey = useMemo(() => getTodayDateKey(), [])
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const [leagueList, teamList, matchList] = await Promise.all([
+        footballDataService.getLeagues(),
+        footballDataService.getTeams(),
+        footballDataService.getMatches(),
+      ])
+      setLeagues(leagueList)
+      setTeams(teamList)
+      setMatches(matchList)
+
+      const dateKeys = Array.from(
+        new Set(matchList.map((m) => getDateKey(m.kickoff))),
+      ).sort()
+      setSelectedDate((prev) => {
+        if (prev && dateKeys.includes(prev)) return prev
+        if (dateKeys.includes(todayKey)) return todayKey
+        return dateKeys[0] ?? todayKey
+      })
+    } catch {
+      setError('赛程加载失败，请稍后重试')
+    } finally {
+      setLoading(false)
+    }
+  }, [todayKey])
+
+  useEffect(() => {
+    void loadData()
+  }, [loadData])
+
+  const teamMap = useMemo(
+    () => new Map(teams.map((t) => [t.id, t])),
+    [teams],
+  )
+
+  const dateKeys = useMemo(
+    () =>
+      Array.from(new Set(matches.map((m) => getDateKey(m.kickoff)))).sort(),
+    [matches],
+  )
+
+  const groupedMatches = useMemo(() => {
+    const filtered = matches.filter((m) => {
+      if (getDateKey(m.kickoff) !== selectedDate) return false
+      if (selectedLeagueId !== 'all' && m.leagueId !== selectedLeagueId) {
+        return false
+      }
+      return true
+    })
+
+    return leagues
+      .map((league) => ({
+        league,
+        items: filtered
+          .filter((m) => m.leagueId === league.id)
+          .sort(
+            (a, b) =>
+              new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime(),
+          ),
+      }))
+      .filter((group) => group.items.length > 0)
+  }, [leagues, matches, selectedDate, selectedLeagueId])
+
   return (
     <section>
       <header className="page-header">
         <h1 className="page-title">比分</h1>
       </header>
-      <div className="page-content">
-        <div className="placeholder-card">
-          <h2>赛程与比分</h2>
-          <p>赛程列表、比赛详情与积分榜将在后续任务中上线</p>
+
+      {!loading && !error && dateKeys.length > 0 && (
+        <div className="date-strip" role="tablist" aria-label="选择日期">
+          {dateKeys.map((dateKey) => {
+            const label = formatDateTabLabel(dateKey, todayKey)
+            const active = dateKey === selectedDate
+            return (
+              <button
+                key={dateKey}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`date-pill${active ? ' active' : ''}`}
+                onClick={() => setSelectedDate(dateKey)}
+              >
+                <span className="date-pill-top">{label.top}</span>
+                <span className="date-pill-bottom">{label.bottom}</span>
+              </button>
+            )
+          })}
         </div>
+      )}
+
+      <div className="page-content">
+        {loading && <StateMessage type="loading" title="正在加载赛程..." />}
+
+        {!loading && error && (
+          <StateMessage
+            type="error"
+            title={error}
+            actionLabel="重新加载"
+            onAction={loadData}
+          />
+        )}
+
+        {!loading && !error && (
+          <>
+            <div className="league-filter" role="group" aria-label="联赛筛选">
+              <button
+                type="button"
+                className={`filter-chip${selectedLeagueId === 'all' ? ' active' : ''}`}
+                onClick={() => setSelectedLeagueId('all')}
+              >
+                全部联赛
+              </button>
+              {leagues.map((league) => (
+                <button
+                  key={league.id}
+                  type="button"
+                  className={`filter-chip${selectedLeagueId === league.id ? ' active' : ''}`}
+                  onClick={() => setSelectedLeagueId(league.id)}
+                >
+                  {league.name}
+                </button>
+              ))}
+            </div>
+
+            {groupedMatches.length === 0 ? (
+              <StateMessage
+                type="empty"
+                title="当天暂无比赛"
+                description="可以切换其他日期或联赛查看赛程"
+              />
+            ) : (
+              groupedMatches.map(({ league, items }) => (
+                <div key={league.id} className="league-group">
+                  <h2 className="league-group-title">{league.name}</h2>
+                  <div className="match-list">
+                    {items.map((match) => {
+                      const home = teamMap.get(match.homeTeamId)
+                      const away = teamMap.get(match.awayTeamId)
+                      const homeName = home?.name ?? match.homeTeamId
+                      const awayName = away?.name ?? match.awayTeamId
+
+                      return (
+                        <Link
+                          key={match.id}
+                          to={`/matches/${match.id}`}
+                          className="match-card"
+                        >
+                          <div className="match-team match-team--home">
+                            <span className="match-team-name">{homeName}</span>
+                            <TeamBadge
+                              teamId={match.homeTeamId}
+                              teamName={homeName}
+                              size="sm"
+                            />
+                          </div>
+
+                          <div className="match-center">
+                            {match.status === 'scheduled' ? (
+                              <>
+                                <span className="match-time">
+                                  {formatKickoffTime(match.kickoff)}
+                                </span>
+                                <span className="match-status">未开始</span>
+                              </>
+                            ) : match.status === 'live' ? (
+                              <>
+                                <span className="match-score match-score--live">
+                                  {match.homeScore} - {match.awayScore}
+                                </span>
+                                <span className="match-status match-status--live">
+                                  进行中
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="match-score">
+                                  {match.homeScore} - {match.awayScore}
+                                </span>
+                                <span className="match-status">已结束</span>
+                              </>
+                            )}
+                          </div>
+
+                          <div className="match-team match-team--away">
+                            <TeamBadge
+                              teamId={match.awayTeamId}
+                              teamName={awayName}
+                              size="sm"
+                            />
+                            <span className="match-team-name">{awayName}</span>
+                          </div>
+                        </Link>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))
+            )}
+          </>
+        )}
       </div>
     </section>
   )

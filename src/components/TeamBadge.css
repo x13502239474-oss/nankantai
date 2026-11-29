@@ -1,0 +1,31 @@
+/* 球队占位徽章：队名首字 + 固定配色圆形 */
+
+.team-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #ffffff;
+  font-weight: 700;
+  flex-shrink: 0;
+  user-select: none;
+  line-height: 1;
+}
+
+.team-badge--sm {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+.team-badge--md {
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+}
+
+.team-badge--lg {
+  width: 48px;
+  height: 48px;
+  font-size: 20px;
+}
