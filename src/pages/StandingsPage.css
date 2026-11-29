@@ -4,16 +4,24 @@
   display: flex;
   gap: 8px;
   margin-bottom: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.standings-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .standings-tab {
-  flex: 1;
+  flex: 1 0 auto;
+  min-width: 68px;
   min-height: 44px;
+  padding: 0 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
   background-color: var(--color-surface);
   color: var(--color-text-secondary);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 

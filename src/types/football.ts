@@ -51,6 +51,8 @@ export interface Article {
   /** 正文 3–6 段，使用换行符分隔 */
   body: string
   source: string
+  /** 原文链接（真实新闻提供跳转） */
+  sourceUrl?: string
   publishedAt: string
   tag: ArticleTag
   relatedTeamIds: string[]

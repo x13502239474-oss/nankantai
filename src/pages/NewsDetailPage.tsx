@@ -126,6 +126,17 @@ export function NewsDetailPage() {
               ))}
             </div>
 
+            {article.sourceUrl && (
+              <a
+                href={article.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="article-source-link"
+              >
+                阅读原报道 ↗
+              </a>
+            )}
+
             {article.relatedTeamIds.length > 0 && (
               <div className="article-teams">
                 <span className="article-teams-label">相关球队：</span>

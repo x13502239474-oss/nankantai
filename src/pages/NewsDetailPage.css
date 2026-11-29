@@ -88,6 +88,23 @@
   margin-bottom: 0;
 }
 
+.article-source-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 20px;
+  min-height: 46px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-brand);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.article-source-link:active {
+  opacity: 0.85;
+}
+
 .article-teams {
   margin-top: 20px;
   padding-top: 14px;

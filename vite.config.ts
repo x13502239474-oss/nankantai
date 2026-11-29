@@ -46,9 +46,10 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // 缓存应用外壳与静态资源，断网时仍可打开页面
+        // 缓存应用外壳与静态资源，断网时仍可打开页面；放行 /api/ 接口请求
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],

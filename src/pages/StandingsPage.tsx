@@ -11,40 +11,58 @@ export function StandingsPage() {
   const navigate = useNavigate()
   const [leagues, setLeagues] = useState<League[]>([])
   const [teams, setTeams] = useState<Team[]>([])
-  const [standings, setStandings] = useState<LeagueStandings[]>([])
-  const [activeLeagueId, setActiveLeagueId] = useState<string>('epl')
+  const [standing, setStanding] = useState<LeagueStandings | null>(null)
+  const [activeLeagueId, setActiveLeagueId] = useState<string>('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const loadData = useCallback(async () => {
+  const loadLeagues = useCallback(async () => {
+    try {
+      const leagueList = await footballDataService.getLeagues()
+      setLeagues(leagueList)
+      setActiveLeagueId((prev) =>
+        prev && leagueList.some((l) => l.id === prev)
+          ? prev
+          : (leagueList[0]?.id ?? 'PL'),
+      )
+    } catch {
+      setError('联赛列表加载失败，请稍后重试')
+      setLoading(false)
+    }
+  }, [])
+
+  const loadStanding = useCallback(async (leagueId: string) => {
+    if (!leagueId) return
     setLoading(true)
     setError(null)
     try {
-      const [leagueList, teamList, standingList] = await Promise.all([
-        footballDataService.getLeagues(),
+      const [standingList, teamList] = await Promise.all([
+        footballDataService.getStandings(leagueId),
         footballDataService.getTeams(),
-        footballDataService.getStandings(),
       ])
-      setLeagues(leagueList)
+      const found =
+        standingList.find((s) => s.leagueId === leagueId) ??
+        standingList[0] ??
+        null
+      setStanding(found)
       setTeams(teamList)
-      setStandings(standingList)
-      if (
-        leagueList.length > 0 &&
-        !leagueList.some((l) => l.id === activeLeagueId)
-      ) {
-        setActiveLeagueId(leagueList[0].id)
-      }
     } catch {
       setError('积分榜加载失败，请稍后重试')
     } finally {
       setLoading(false)
     }
-  }, [activeLeagueId])
+  }, [])
 
   useEffect(() => {
     window.scrollTo(0, 0)
-    void loadData()
-  }, [loadData])
+    void loadLeagues()
+  }, [loadLeagues])
+
+  useEffect(() => {
+    if (activeLeagueId) {
+      void loadStanding(activeLeagueId)
+    }
+  }, [activeLeagueId, loadStanding])
 
   const teamMap = useMemo(
     () => new Map(teams.map((t) => [t.id, t])),
@@ -52,10 +70,11 @@ export function StandingsPage() {
   )
 
   const currentRows = useMemo(() => {
-    const found = standings.find((s) => s.leagueId === activeLeagueId)
-    if (!found) return []
-    return [...found.rows].sort((a, b) => b.points - a.points || a.rank - b.rank)
-  }, [standings, activeLeagueId])
+    if (!standing) return []
+    return [...standing.rows].sort(
+      (a, b) => b.points - a.points || a.rank - b.rank,
+    )
+  }, [standing])
 
   const handleBack = () => {
     if (window.history.length > 1) {
@@ -92,6 +111,23 @@ export function StandingsPage() {
       </header>
 
       <div className="page-content">
+        {leagues.length > 0 && (
+          <div className="standings-tabs" role="tablist" aria-label="选择联赛">
+            {leagues.map((league) => (
+              <button
+                key={league.id}
+                type="button"
+                role="tab"
+                aria-selected={activeLeagueId === league.id}
+                className={`standings-tab${activeLeagueId === league.id ? ' active' : ''}`}
+                onClick={() => setActiveLeagueId(league.id)}
+              >
+                {league.name}
+              </button>
+            ))}
+          </div>
+        )}
+
         {loading && <StateMessage type="loading" title="正在加载积分榜..." />}
 
         {!loading && error && (
@@ -99,83 +135,65 @@ export function StandingsPage() {
             type="error"
             title={error}
             actionLabel="重新加载"
-            onAction={loadData}
+            onAction={() => loadStanding(activeLeagueId)}
           />
         )}
 
-        {!loading && !error && (
-          <>
-            <div className="standings-tabs" role="tablist" aria-label="选择联赛">
-              {leagues.map((league) => (
-                <button
-                  key={league.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeLeagueId === league.id}
-                  className={`standings-tab${activeLeagueId === league.id ? ' active' : ''}`}
-                  onClick={() => setActiveLeagueId(league.id)}
-                >
-                  {league.name}
-                </button>
-              ))}
-            </div>
+        {!loading && !error && currentRows.length === 0 && (
+          <StateMessage type="empty" title="暂无积分榜数据" />
+        )}
 
-            {currentRows.length === 0 ? (
-              <StateMessage type="empty" title="暂无积分榜数据" />
-            ) : (
-              <div className="standings-card">
-                <table className="standings-table">
-                  <thead>
-                    <tr>
-                      <th className="standings-col-rank">排名</th>
-                      <th className="standings-col-team">球队</th>
-                      <th>赛</th>
-                      <th>胜</th>
-                      <th>平</th>
-                      <th>负</th>
-                      <th>进</th>
-                      <th>失</th>
-                      <th className="standings-col-points">积分</th>
+        {!loading && !error && currentRows.length > 0 && (
+          <div className="standings-card">
+            <table className="standings-table">
+              <thead>
+                <tr>
+                  <th className="standings-col-rank">排名</th>
+                  <th className="standings-col-team">球队</th>
+                  <th>赛</th>
+                  <th>胜</th>
+                  <th>平</th>
+                  <th>负</th>
+                  <th>进</th>
+                  <th>失</th>
+                  <th className="standings-col-points">积分</th>
+                </tr>
+              </thead>
+              <tbody>
+                {currentRows.map((row) => {
+                  const teamName = teamMap.get(row.teamId)?.name ?? row.teamId
+                  return (
+                    <tr key={row.teamId}>
+                      <td
+                        className={`standings-col-rank${row.rank <= 4 ? ' top-zone' : ''}`}
+                      >
+                        {row.rank}
+                      </td>
+                      <td className="standings-col-team">
+                        <div className="standings-team-cell">
+                          <TeamBadge
+                            teamId={row.teamId}
+                            teamName={teamName}
+                            size="sm"
+                          />
+                          <span className="standings-team-name">
+                            {teamName}
+                          </span>
+                        </div>
+                      </td>
+                      <td>{row.played}</td>
+                      <td>{row.won}</td>
+                      <td>{row.drawn}</td>
+                      <td>{row.lost}</td>
+                      <td>{row.goalsFor}</td>
+                      <td>{row.goalsAgainst}</td>
+                      <td className="standings-col-points">{row.points}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {currentRows.map((row) => {
-                      const teamName =
-                        teamMap.get(row.teamId)?.name ?? row.teamId
-                      return (
-                        <tr key={row.teamId}>
-                          <td
-                            className={`standings-col-rank${row.rank <= 4 ? ' top-zone' : ''}`}
-                          >
-                            {row.rank}
-                          </td>
-                          <td className="standings-col-team">
-                            <div className="standings-team-cell">
-                              <TeamBadge
-                                teamId={row.teamId}
-                                teamName={teamName}
-                                size="sm"
-                              />
-                              <span className="standings-team-name">
-                                {teamName}
-                              </span>
-                            </div>
-                          </td>
-                          <td>{row.played}</td>
-                          <td>{row.won}</td>
-                          <td>{row.drawn}</td>
-                          <td>{row.lost}</td>
-                          <td>{row.goalsFor}</td>
-                          <td>{row.goalsAgainst}</td>
-                          <td className="standings-col-points">{row.points}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </section>

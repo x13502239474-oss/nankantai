@@ -16,6 +16,9 @@ dist-ssr
 .env
 .env.*
 
+# Local Android release artifacts and signing keys
+release/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
