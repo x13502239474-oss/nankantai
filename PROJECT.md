@@ -89,13 +89,13 @@
 - 全局样式：CSS 变量、深色模式、safe-area 处理。
 验收：iPhone 上能切换三个标签，底部 Tab 栏不被横条遮挡。
 
-T2 PWA 基础与首次部署（需要我配合）
+- [x] T2 PWA 基础与首次部署（需要我配合）—— 已完成：生成 4 套 PWA 图标，配置 `vite-plugin-pwa`、iOS meta 标签与 Cloudflare Pages 单页回退，已部署上线并通过 iPhone 主屏幕全屏与离线打开验收。
 - 配置 vite-plugin-pwa（manifest、图标、service worker、iOS meta 标签）和单页应用回退。
 - 一步步指导我在 Cloudflare 创建 Pages 项目并连接 GitHub 仓库（构建命令 `npm run build`，输出目录 `dist`）。
 验收：线上 https 地址能在 iPhone Safari 打开；"添加到主屏幕"后出现南看台图标，从图标打开是全屏、没有地址栏；开启飞行模式后重新打开，应用外壳仍能显示。
 备注：如果 pages.dev 地址在我的网络下打不开或很慢，先告诉我，再讨论是否需要自定义域名。
 
-T3 数据类型与假数据：按第六节定义类型、`FootballDataService`、`MockDataService`，并生成假数据。
+- [x] T3 数据类型与假数据：按第六节定义类型、`FootballDataService`、`MockDataService`，并生成假数据。—— 已完成：新增 `src/types/football.ts`、`src/services/` 服务接口与本地实现、5 份假数据 JSON 及 `scripts/verify-mock-data.mjs` 校验脚本，全部通过一致性校验与构建检查。
 验收：用简单的检查脚本证明所有数据能被读取，没有类型错误，积分与比分满足一致性要求。
 
 T4 资讯列表页：标题、来源、相对时间、标签，有加载中和空状态。

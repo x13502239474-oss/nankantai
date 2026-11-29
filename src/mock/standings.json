@@ -1,0 +1,28 @@
+[
+  {
+    "leagueId": "epl",
+    "rows": [
+      { "rank": 1, "teamId": "arsenal", "played": 12, "won": 9, "drawn": 2, "lost": 1, "goalsFor": 27, "goalsAgainst": 10, "points": 29 },
+      { "rank": 2, "teamId": "liverpool", "played": 12, "won": 8, "drawn": 3, "lost": 1, "goalsFor": 25, "goalsAgainst": 11, "points": 27 },
+      { "rank": 3, "teamId": "mancity", "played": 12, "won": 8, "drawn": 2, "lost": 2, "goalsFor": 26, "goalsAgainst": 12, "points": 26 },
+      { "rank": 4, "teamId": "chelsea", "played": 12, "won": 7, "drawn": 2, "lost": 3, "goalsFor": 22, "goalsAgainst": 14, "points": 23 },
+      { "rank": 5, "teamId": "astonvilla", "played": 12, "won": 6, "drawn": 3, "lost": 3, "goalsFor": 19, "goalsAgainst": 15, "points": 21 },
+      { "rank": 6, "teamId": "newcastle", "played": 12, "won": 5, "drawn": 4, "lost": 3, "goalsFor": 18, "goalsAgainst": 14, "points": 19 },
+      { "rank": 7, "teamId": "tottenham", "played": 12, "won": 5, "drawn": 2, "lost": 5, "goalsFor": 20, "goalsAgainst": 19, "points": 17 },
+      { "rank": 8, "teamId": "manutd", "played": 12, "won": 4, "drawn": 3, "lost": 5, "goalsFor": 15, "goalsAgainst": 18, "points": 15 }
+    ]
+  },
+  {
+    "leagueId": "laliga",
+    "rows": [
+      { "rank": 1, "teamId": "barcelona", "played": 12, "won": 10, "drawn": 1, "lost": 1, "goalsFor": 31, "goalsAgainst": 11, "points": 31 },
+      { "rank": 2, "teamId": "realmadrid", "played": 12, "won": 9, "drawn": 2, "lost": 1, "goalsFor": 28, "goalsAgainst": 12, "points": 29 },
+      { "rank": 3, "teamId": "atletico", "played": 12, "won": 7, "drawn": 3, "lost": 2, "goalsFor": 21, "goalsAgainst": 10, "points": 24 },
+      { "rank": 4, "teamId": "athletic", "played": 12, "won": 6, "drawn": 3, "lost": 3, "goalsFor": 18, "goalsAgainst": 13, "points": 21 },
+      { "rank": 5, "teamId": "villarreal", "played": 12, "won": 6, "drawn": 2, "lost": 4, "goalsFor": 20, "goalsAgainst": 17, "points": 20 },
+      { "rank": 6, "teamId": "realsociedad", "played": 12, "won": 5, "drawn": 3, "lost": 4, "goalsFor": 16, "goalsAgainst": 14, "points": 18 },
+      { "rank": 7, "teamId": "betis", "played": 12, "won": 4, "drawn": 4, "lost": 4, "goalsFor": 14, "goalsAgainst": 15, "points": 16 },
+      { "rank": 8, "teamId": "sevilla", "played": 12, "won": 3, "drawn": 4, "lost": 5, "goalsFor": 13, "goalsAgainst": 18, "points": 13 }
+    ]
+  }
+]

@@ -1,0 +1,18 @@
+[
+  { "id": "arsenal", "name": "阿森纳", "shortName": "ARS", "leagueId": "epl" },
+  { "id": "mancity", "name": "曼城", "shortName": "MCI", "leagueId": "epl" },
+  { "id": "liverpool", "name": "利物浦", "shortName": "LIV", "leagueId": "epl" },
+  { "id": "chelsea", "name": "切尔西", "shortName": "CHE", "leagueId": "epl" },
+  { "id": "manutd", "name": "曼联", "shortName": "MUN", "leagueId": "epl" },
+  { "id": "tottenham", "name": "热刺", "shortName": "TOT", "leagueId": "epl" },
+  { "id": "newcastle", "name": "纽卡斯尔", "shortName": "NEW", "leagueId": "epl" },
+  { "id": "astonvilla", "name": "阿斯顿维拉", "shortName": "AVL", "leagueId": "epl" },
+  { "id": "realmadrid", "name": "皇家马德里", "shortName": "RMA", "leagueId": "laliga" },
+  { "id": "barcelona", "name": "巴塞罗那", "shortName": "BAR", "leagueId": "laliga" },
+  { "id": "atletico", "name": "马德里竞技", "shortName": "ATM", "leagueId": "laliga" },
+  { "id": "sevilla", "name": "塞维利亚", "shortName": "SEV", "leagueId": "laliga" },
+  { "id": "realsociedad", "name": "皇家社会", "shortName": "RSO", "leagueId": "laliga" },
+  { "id": "villarreal", "name": "比利亚雷亚尔", "shortName": "VIL", "leagueId": "laliga" },
+  { "id": "athletic", "name": "毕尔巴鄂竞技", "shortName": "ATH", "leagueId": "laliga" },
+  { "id": "betis", "name": "皇家贝蒂斯", "shortName": "BET", "leagueId": "laliga" }
+]

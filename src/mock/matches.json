@@ -1,0 +1,265 @@
+[
+  {
+    "id": "m001",
+    "leagueId": "epl",
+    "homeTeamId": "arsenal",
+    "awayTeamId": "tottenham",
+    "kickoff": "2026-11-27T20:30:00+08:00",
+    "status": "finished",
+    "homeScore": 2,
+    "awayScore": 1,
+    "events": [
+      { "minute": 18, "type": "goal", "teamId": "arsenal", "playerName": "欧文·卡特" },
+      { "minute": 34, "type": "yellow", "teamId": "tottenham", "playerName": "马修·霍尔" },
+      { "minute": 52, "type": "goal", "teamId": "tottenham", "playerName": "利亚姆·布鲁克斯" },
+      { "minute": 68, "type": "sub", "teamId": "arsenal", "playerName": "诺亚·贝内特" },
+      { "minute": 79, "type": "goal", "teamId": "arsenal", "playerName": "诺亚·贝内特" }
+    ]
+  },
+  {
+    "id": "m002",
+    "leagueId": "epl",
+    "homeTeamId": "mancity",
+    "awayTeamId": "newcastle",
+    "kickoff": "2026-11-28T23:00:00+08:00",
+    "status": "finished",
+    "homeScore": 3,
+    "awayScore": 1,
+    "events": [
+      { "minute": 14, "type": "goal", "teamId": "mancity", "playerName": "卢卡斯·弗雷泽" },
+      { "minute": 39, "type": "goal", "teamId": "newcastle", "playerName": "杰克·帕克" },
+      { "minute": 56, "type": "yellow", "teamId": "newcastle", "playerName": "汤姆·格林" },
+      { "minute": 63, "type": "goal", "teamId": "mancity", "playerName": "亨利·科尔" },
+      { "minute": 84, "type": "goal", "teamId": "mancity", "playerName": "卢卡斯·弗雷泽" }
+    ]
+  },
+  {
+    "id": "m003",
+    "leagueId": "epl",
+    "homeTeamId": "liverpool",
+    "awayTeamId": "manutd",
+    "kickoff": "2026-11-29T21:00:00+08:00",
+    "status": "finished",
+    "homeScore": 2,
+    "awayScore": 0,
+    "events": [
+      { "minute": 27, "type": "goal", "teamId": "liverpool", "playerName": "萨姆·特纳" },
+      { "minute": 49, "type": "yellow", "teamId": "manutd", "playerName": "丹尼尔·沃德" },
+      { "minute": 71, "type": "red", "teamId": "manutd", "playerName": "乔治·埃文斯" },
+      { "minute": 88, "type": "goal", "teamId": "liverpool", "playerName": "伊桑·莫里斯" }
+    ]
+  },
+  {
+    "id": "m004",
+    "leagueId": "epl",
+    "homeTeamId": "chelsea",
+    "awayTeamId": "astonvilla",
+    "kickoff": "2026-11-29T23:30:00+08:00",
+    "status": "finished",
+    "homeScore": 1,
+    "awayScore": 1,
+    "events": [
+      { "minute": 31, "type": "goal", "teamId": "chelsea", "playerName": "亚当·贝尔" },
+      { "minute": 64, "type": "goal", "teamId": "astonvilla", "playerName": "莱奥·库珀" }
+    ]
+  },
+  {
+    "id": "m005",
+    "leagueId": "epl",
+    "homeTeamId": "arsenal",
+    "awayTeamId": "liverpool",
+    "kickoff": "2026-11-30T01:00:00+08:00",
+    "status": "live",
+    "homeScore": 1,
+    "awayScore": 1,
+    "events": [
+      { "minute": 22, "type": "goal", "teamId": "arsenal", "playerName": "欧文·卡特" },
+      { "minute": 41, "type": "yellow", "teamId": "arsenal", "playerName": "本·哈里斯" },
+      { "minute": 58, "type": "goal", "teamId": "liverpool", "playerName": "萨姆·特纳" }
+    ]
+  },
+  {
+    "id": "m006",
+    "leagueId": "epl",
+    "homeTeamId": "manutd",
+    "awayTeamId": "chelsea",
+    "kickoff": "2026-11-30T21:00:00+08:00",
+    "status": "scheduled",
+    "homeScore": null,
+    "awayScore": null,
+    "events": []
+  },
+  {
+    "id": "m007",
+    "leagueId": "epl",
+    "homeTeamId": "tottenham",
+    "awayTeamId": "mancity",
+    "kickoff": "2026-12-01T03:30:00+08:00",
+    "status": "scheduled",
+    "homeScore": null,
+    "awayScore": null,
+    "events": []
+  },
+  {
+    "id": "m008",
+    "leagueId": "epl",
+    "homeTeamId": "newcastle",
+    "awayTeamId": "astonvilla",
+    "kickoff": "2026-12-01T22:00:00+08:00",
+    "status": "scheduled",
+    "homeScore": null,
+    "awayScore": null,
+    "events": []
+  },
+  {
+    "id": "m009",
+    "leagueId": "epl",
+    "homeTeamId": "liverpool",
+    "awayTeamId": "chelsea",
+    "kickoff": "2026-12-02T20:30:00+08:00",
+    "status": "scheduled",
+    "homeScore": null,
+    "awayScore": null,
+    "events": []
+  },
+  {
+    "id": "m010",
+    "leagueId": "epl",
+    "homeTeamId": "mancity",
+    "awayTeamId": "arsenal",
+    "kickoff": "2026-12-03T03:45:00+08:00",
+    "status": "scheduled",
+    "homeScore": null,
+    "awayScore": null,
+    "events": []
+  },
+  {
+    "id": "m011",
+    "leagueId": "laliga",
+    "homeTeamId": "realmadrid",
+    "awayTeamId": "sevilla",
+    "kickoff": "2026-11-27T23:00:00+08:00",
+    "status": "finished",
+    "homeScore": 2,
+    "awayScore": 0,
+    "events": [
+      { "minute": 19, "type": "goal", "teamId": "realmadrid", "playerName": "马科斯·维拉" },
+      { "minute": 44, "type": "yellow", "teamId": "sevilla", "playerName": "雨果·纳瓦罗" },
+      { "minute": 66, "type": "sub", "teamId": "realmadrid", "playerName": "迭戈·莫拉" },
+      { "minute": 82, "type": "goal", "teamId": "realmadrid", "playerName": "迭戈·莫拉" }
+    ]
+  },
+  {
+    "id": "m012",
+    "leagueId": "laliga",
+    "homeTeamId": "barcelona",
+    "awayTeamId": "villarreal",
+    "kickoff": "2026-11-28T22:15:00+08:00",
+    "status": "finished",
+    "homeScore": 3,
+    "awayScore": 2,
+    "events": [
+      { "minute": 11, "type": "goal", "teamId": "barcelona", "playerName": "巴勃罗·索托" },
+      { "minute": 29, "type": "goal", "teamId": "villarreal", "playerName": "塞尔吉·罗梅罗" },
+      { "minute": 47, "type": "goal", "teamId": "barcelona", "playerName": "阿尔瓦罗·门德斯" },
+      { "minute": 69, "type": "goal", "teamId": "villarreal", "playerName": "卡洛斯·布兰科" },
+      { "minute": 90, "type": "goal", "teamId": "barcelona", "playerName": "巴勃罗·索托" }
+    ]
+  },
+  {
+    "id": "m013",
+    "leagueId": "laliga",
+    "homeTeamId": "atletico",
+    "awayTeamId": "realsociedad",
+    "kickoff": "2026-11-29T20:00:00+08:00",
+    "status": "finished",
+    "homeScore": 1,
+    "awayScore": 0,
+    "events": [
+      { "minute": 38, "type": "yellow", "teamId": "realsociedad", "playerName": "伊万·加西亚" },
+      { "minute": 61, "type": "goal", "teamId": "atletico", "playerName": "哈维尔·鲁伊斯" },
+      { "minute": 77, "type": "sub", "teamId": "atletico", "playerName": "米格尔·奥尔蒂斯" }
+    ]
+  },
+  {
+    "id": "m014",
+    "leagueId": "laliga",
+    "homeTeamId": "athletic",
+    "awayTeamId": "betis",
+    "kickoff": "2026-11-29T22:30:00+08:00",
+    "status": "finished",
+    "homeScore": 0,
+    "awayScore": 0,
+    "events": []
+  },
+  {
+    "id": "m015",
+    "leagueId": "laliga",
+    "homeTeamId": "barcelona",
+    "awayTeamId": "realmadrid",
+    "kickoff": "2026-11-30T01:15:00+08:00",
+    "status": "live",
+    "homeScore": 2,
+    "awayScore": 1,
+    "events": [
+      { "minute": 16, "type": "goal", "teamId": "barcelona", "playerName": "巴勃罗·索托" },
+      { "minute": 33, "type": "goal", "teamId": "realmadrid", "playerName": "马科斯·维拉" },
+      { "minute": 54, "type": "goal", "teamId": "barcelona", "playerName": "阿尔瓦罗·门德斯" }
+    ]
+  },
+  {
+    "id": "m016",
+    "leagueId": "laliga",
+    "homeTeamId": "sevilla",
+    "awayTeamId": "atletico",
+    "kickoff": "2026-11-30T22:00:00+08:00",
+    "status": "scheduled",
+    "homeScore": null,
+    "awayScore": null,
+    "events": []
+  },
+  {
+    "id": "m017",
+    "leagueId": "laliga",
+    "homeTeamId": "realsociedad",
+    "awayTeamId": "athletic",
+    "kickoff": "2026-12-01T21:00:00+08:00",
+    "status": "scheduled",
+    "homeScore": null,
+    "awayScore": null,
+    "events": []
+  },
+  {
+    "id": "m018",
+    "leagueId": "laliga",
+    "homeTeamId": "villarreal",
+    "awayTeamId": "betis",
+    "kickoff": "2026-12-02T03:00:00+08:00",
+    "status": "scheduled",
+    "homeScore": null,
+    "awayScore": null,
+    "events": []
+  },
+  {
+    "id": "m019",
+    "leagueId": "laliga",
+    "homeTeamId": "realmadrid",
+    "awayTeamId": "atletico",
+    "kickoff": "2026-12-02T23:00:00+08:00",
+    "status": "scheduled",
+    "homeScore": null,
+    "awayScore": null,
+    "events": []
+  },
+  {
+    "id": "m020",
+    "leagueId": "laliga",
+    "homeTeamId": "barcelona",
+    "awayTeamId": "athletic",
+    "kickoff": "2026-12-03T21:30:00+08:00",
+    "status": "scheduled",
+    "homeScore": null,
+    "awayScore": null,
+    "events": []
+  }
+]

@@ -1,0 +1,54 @@
+import articlesData from '../mock/articles.json'
+import leaguesData from '../mock/leagues.json'
+import matchesData from '../mock/matches.json'
+import standingsData from '../mock/standings.json'
+import teamsData from '../mock/teams.json'
+import type {
+  Article,
+  League,
+  LeagueStandings,
+  Match,
+  Team,
+} from '../types/football'
+import type { FootballDataService } from './FootballDataService'
+
+/** 本地假数据服务实现：直接读取 src/mock/ 下的 JSON 文件 */
+export class MockDataService implements FootballDataService {
+  private readonly leagues: League[] = leaguesData as League[]
+  private readonly teams: Team[] = teamsData as Team[]
+  private readonly articles: Article[] = articlesData as Article[]
+  private readonly matches: Match[] = matchesData as Match[]
+  private readonly standings: LeagueStandings[] =
+    standingsData as LeagueStandings[]
+
+  async getLeagues(): Promise<League[]> {
+    return [...this.leagues]
+  }
+
+  async getTeams(): Promise<Team[]> {
+    return [...this.teams]
+  }
+
+  async getArticles(): Promise<Article[]> {
+    return [...this.articles]
+  }
+
+  async getArticleById(id: string): Promise<Article | null> {
+    return this.articles.find((item) => item.id === id) ?? null
+  }
+
+  async getMatches(): Promise<Match[]> {
+    return [...this.matches]
+  }
+
+  async getMatchById(id: string): Promise<Match | null> {
+    return this.matches.find((item) => item.id === id) ?? null
+  }
+
+  async getStandings(leagueId?: string): Promise<LeagueStandings[]> {
+    if (!leagueId) {
+      return [...this.standings]
+    }
+    return this.standings.filter((item) => item.leagueId === leagueId)
+  }
+}
