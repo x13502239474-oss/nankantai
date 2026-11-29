@@ -122,6 +122,9 @@ export function NewsPage() {
                 <p className="news-card-summary">{article.summary}</p>
                 <div className="news-card-meta">
                   <div className="news-meta-left">
+                    {article.mediaType === 'video' && (
+                      <span className="news-video-badge">▶ 视频</span>
+                    )}
                     <span className="news-tag" data-tag={article.tag}>
                       {article.tag}
                     </span>

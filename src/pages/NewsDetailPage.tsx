@@ -116,6 +116,18 @@ export function NewsDetailPage() {
               </time>
             </div>
 
+            {article.videoUrl && (
+              <div className="article-video-wrap">
+                <iframe
+                  className="article-video-frame"
+                  src={article.videoUrl}
+                  title={article.title}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              </div>
+            )}
+
             <p className="article-summary">{article.summary}</p>
 
             <div className="article-body">
@@ -133,7 +145,7 @@ export function NewsDetailPage() {
                 rel="noopener noreferrer"
                 className="article-source-link"
               >
-                阅读原报道 ↗
+                {article.mediaType === 'video' ? '前往原频道观看 ↗' : '阅读原报道 ↗'}
               </a>
             )}
 

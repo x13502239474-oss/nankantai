@@ -1,7 +1,8 @@
 /**
- * 实时国际足球新闻聚合接口（Cloudflare Pages Function）
- * 数据源：BBC Sport 足球、Sky Sports 天空体育、ESPN FC 官方公开 RSS
- * 每次请求由 Cloudflare 边缘节点实时拉取并缓存 3 分钟，持续自动更新
+ * 实时国际足球新闻与视频聚合接口（Cloudflare Pages Function）
+ * 图文源（9家）：BBC Sport、Sky Sports、ESPN FC、FourFourTwo、90min、Football Italia、Football España、BuliNews、World Soccer
+ * 视频源（4家）：Sky Sports 视频、ESPN FC 视频、英超官方、西甲官方（YouTube 官方公开 Atom 源）
+ * 每次请求由 Cloudflare 边缘节点并行拉取、去重排序并缓存 3 分钟，持续实时更新
  */
 
 interface NewsArticle {
@@ -11,26 +12,45 @@ interface NewsArticle {
   body: string
   source: string
   sourceUrl?: string
+  mediaType?: 'article' | 'video'
+  videoUrl?: string
   publishedAt: string
   tag: '转会' | '赛事' | '深度' | '数据'
   relatedTeamIds: string[]
 }
 
-const RSS_SOURCES = [
+const RSS_ARTICLE_SOURCES = [
+  { name: 'BBC Sport', url: 'https://feeds.bbci.co.uk/sport/football/rss.xml', limit: 10 },
+  { name: 'Sky Sports', url: 'https://www.skysports.com/rss/12040', limit: 8 },
+  { name: 'ESPN FC', url: 'https://www.espn.com/espn/rss/soccer/news', limit: 8 },
+  { name: 'FourFourTwo', url: 'https://www.fourfourtwo.com/feeds.xml', limit: 7 },
+  { name: '90min', url: 'https://www.90min.com/posts.rss', limit: 7 },
+  { name: 'Football Italia', url: 'https://football-italia.net/feed/', limit: 6 },
+  { name: 'Football España', url: 'https://www.football-espana.net/feed', limit: 6 },
+  { name: 'BuliNews', url: 'https://bulinews.com/rss.xml', limit: 6 },
+  { name: 'World Soccer', url: 'https://www.worldsoccer.com/feed', limit: 5 },
+] as const
+
+const YOUTUBE_VIDEO_SOURCES = [
   {
-    name: 'BBC Sport',
-    url: 'https://feeds.bbci.co.uk/sport/football/rss.xml',
-    limit: 14,
+    name: 'Sky Sports 视频',
+    url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCNAf1k0yIjyGu3k9BwAg3lg',
+    limit: 5,
   },
   {
-    name: 'Sky Sports',
-    url: 'https://www.skysports.com/rss/12040',
-    limit: 10,
+    name: 'ESPN FC 视频',
+    url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UC6c1z7bA__85CIWZ_jpCK-Q',
+    limit: 5,
   },
   {
-    name: 'ESPN FC',
-    url: 'https://www.espn.com/espn/rss/soccer/news',
-    limit: 10,
+    name: '英超官方',
+    url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCG5qGWdu8nIRZqJ_GgDwQ-w',
+    limit: 5,
+  },
+  {
+    name: '西甲官方',
+    url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCTv-XvfzLX3i4IGWAm4sbmA',
+    limit: 5,
   },
 ] as const
 
@@ -61,7 +81,7 @@ const TEAM_KEYWORDS: Array<{ id: string; patterns: RegExp }> = [
   { id: 'team_92', patterns: /\bReal Sociedad\b/i },
   { id: 'team_94', patterns: /\bVillarreal\b/i },
   { id: 'team_559', patterns: /\bSevilla\b/i },
-  { id: 'team_98', patterns: /\bAC Milan\b/i },
+  { id: 'team_98', patterns: /\bAC Milan\b|\bMilan\b/i },
   { id: 'team_108', patterns: /\bInter Milan\b|\bInter\b/i },
   { id: 'team_109', patterns: /\bJuventus\b|\bJuve\b/i },
   { id: 'team_113', patterns: /\bNapoli\b/i },
@@ -143,18 +163,19 @@ function hashId(prefix: string, input: string): string {
   return `${prefix}_${Math.abs(h)}`
 }
 
-async function fetchRssSource(
+async function fetchRssArticleSource(
   sourceName: string,
   url: string,
   limit: number,
 ): Promise<NewsArticle[]> {
   const res = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nankantai/1.0)' },
+    signal: AbortSignal.timeout(5500),
   })
   if (!res.ok) return []
 
   const xml = await res.text()
-  const items = xml.match(/<item>[\s\S]*?<\/item>/gi) ?? []
+  const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? []
 
   return items
     .slice(0, limit)
@@ -171,7 +192,7 @@ async function fetchRssSource(
         : new Date(Math.min(parsedDate, Date.now())).toISOString()
 
       const summary =
-        rawDesc ||
+        rawDesc.slice(0, 180) ||
         `来自 ${sourceName} 的最新足球报道，点击下方可阅读原文。`
 
       const body = [
@@ -182,12 +203,70 @@ async function fetchRssSource(
 
       const combined = `${title} ${summary}`
       return {
-        id: hashId(sourceName.toLowerCase().replace(/\s+/g, ''), link || title),
+        id: hashId(sourceName.toLowerCase().replace(/[^a-z0-9]/g, ''), link || title),
         title,
         summary,
         body,
         source: sourceName,
         sourceUrl: link || undefined,
+        mediaType: 'article' as const,
+        publishedAt,
+        tag: inferTag(combined),
+        relatedTeamIds: matchRelatedTeamIds(combined),
+      }
+    })
+    .filter((item): item is NewsArticle => item !== null)
+}
+
+async function fetchYouTubeVideoSource(
+  sourceName: string,
+  url: string,
+  limit: number,
+): Promise<NewsArticle[]> {
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nankantai/1.0)' },
+    signal: AbortSignal.timeout(5500),
+  })
+  if (!res.ok) return []
+
+  const xml = await res.text()
+  const entries = xml.match(/<entry\b[\s\S]*?<\/entry>/gi) ?? []
+
+  return entries
+    .slice(0, limit)
+    .map((entryXml) => {
+      const title = extractTag(entryXml, 'title')
+      const videoId = extractTag(entryXml, 'yt:videoId')
+      const published = extractTag(entryXml, 'published')
+      const rawDesc = stripHtml(extractTag(entryXml, 'media:description'))
+      if (!title || !videoId) return null
+
+      const watchUrl = `https://www.youtube.com/watch?v=${videoId}`
+      const embedUrl = `https://www.youtube.com/embed/${videoId}`
+      const parsedDate = published ? new Date(published).getTime() : Date.now()
+      const publishedAt = Number.isNaN(parsedDate)
+        ? new Date().toISOString()
+        : new Date(Math.min(parsedDate, Date.now())).toISOString()
+
+      const summary =
+        rawDesc.slice(0, 140) ||
+        `来自 ${sourceName} 的足球视频集锦/评论，点击进入可直接播放。`
+
+      const body = [
+        summary,
+        `视频频道：${sourceName}｜发布时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
+      ].join('\n\n')
+
+      const combined = `${title} ${summary}`
+      return {
+        id: `yt_${videoId}`,
+        title,
+        summary,
+        body,
+        source: sourceName,
+        sourceUrl: watchUrl,
+        mediaType: 'video' as const,
+        videoUrl: embedUrl,
         publishedAt,
         tag: inferTag(combined),
         relatedTeamIds: matchRelatedTeamIds(combined),
@@ -197,10 +276,16 @@ async function fetchRssSource(
 }
 
 export async function onRequestGet(): Promise<Response> {
-  const results = await Promise.allSettled(
-    RSS_SOURCES.map((src) => fetchRssSource(src.name, src.url, src.limit)),
-  )
+  const tasks = [
+    ...RSS_ARTICLE_SOURCES.map((src) =>
+      fetchRssArticleSource(src.name, src.url, src.limit),
+    ),
+    ...YOUTUBE_VIDEO_SOURCES.map((src) =>
+      fetchYouTubeVideoSource(src.name, src.url, src.limit),
+    ),
+  ]
 
+  const results = await Promise.allSettled(tasks)
   const seen = new Set<string>()
   const merged: NewsArticle[] = []
 
@@ -219,7 +304,7 @@ export async function onRequestGet(): Promise<Response> {
       new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
   )
 
-  const articles = merged.slice(0, 30)
+  const articles = merged.slice(0, 60)
 
   if (articles.length === 0) {
     return Response.json(
@@ -232,7 +317,6 @@ export async function onRequestGet(): Promise<Response> {
     { articles },
     {
       headers: {
-        // 边缘缓存 3 分钟，之后自动实时拉取最新新闻
         'Cache-Control': 'public, max-age=180, s-maxage=180',
       },
     },

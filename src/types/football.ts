@@ -53,6 +53,10 @@ export interface Article {
   source: string
   /** 原文链接（真实新闻提供跳转） */
   sourceUrl?: string
+  /** 内容类型：图文或视频 */
+  mediaType?: 'article' | 'video'
+  /** 可嵌入播放的视频地址（如 YouTube embed 链接） */
+  videoUrl?: string
   publishedAt: string
   tag: ArticleTag
   relatedTeamIds: string[]
