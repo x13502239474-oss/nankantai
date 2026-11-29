@@ -76,14 +76,14 @@
 视觉：简洁、手机优先，配色取自 logo，自动适配深色模式，可点击区域不小于 44px。
 
 # 八、任务清单（按顺序，一次一个）
-T0 环境与项目创建（需要我配合）
+- [x] T0 环境与项目创建（需要我配合）—— 已完成：Node/Git 就绪，Vite+React+TS 初始化完成，logo 已放至 `design/logo.png`，已推送至 GitHub `nankantai` 且电脑与 iPhone 局域网访问正常。
 - 我已经装好 Node.js，并注册好了 Cloudflare 账号。请检查 Node.js 和 Git，缺 Git 就指导我安装。
 - 如果 GitHub 仓库 `nankantai` 还不存在，一步步指导我在网页上新建一个空仓库，并告诉我令牌需要的最小权限。
 - 用 Vite 创建 React + TypeScript 项目，安装依赖；把本提示词保存为 PROJECT.md；问我 logo 的位置并放到 `design/logo.png`。
 - 关联 GitHub 仓库，完成第一次提交并推送；启动开发服务器（允许局域网访问）。
 验收：电脑浏览器和 iPhone（同一 Wi-Fi）都能打开默认页面；GitHub 里能看到第一次提交。
 
-T1 项目骨架
+- [x] T1 项目骨架 —— 已完成：建立目录结构，配置 `react-router-dom` 与底部三栏 TabBar，完成 `#12492b` 品牌色 CSS 变量、深色模式与 iPhone safe-area 适配。
 - 建立目录：src/pages、src/components、src/types、src/services、src/mock。
 - 配置 react-router-dom，创建底部 Tab 栏（资讯、比分、我的），每个标签先放占位页面。
 - 全局样式：CSS 变量、深色模式、safe-area 处理。

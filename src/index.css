@@ -1,111 +1,154 @@
+/* 南看台全局样式：基于 logo 主色 #12492b，手机优先，自动适配深色模式 */
+
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  /* 品牌色（取自 design/logo.png 深看台绿） */
+  --color-brand: #12492b;
+  --color-brand-hover: #0e3a22;
+  --color-brand-soft: #e8f2ec;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  /* 浅色模式中性色 */
+  --color-bg: #f5f6f7;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eef1f0;
+  --color-border: #e2e6e4;
+  --color-text: #161b18;
+  --color-text-secondary: #5c6660;
+  --color-text-muted: #8a948e;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* 状态色 */
+  --color-live: #d93025;
+  --color-live-soft: #fdecea;
+  --color-warning: #d9822b;
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  /* 尺寸与安全区 */
+  --tabbar-height: 56px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --max-app-width: 640px;
+
+  /* 圆角与阴影 */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-full: 9999px;
 }
 
+/* 跟随系统自动切换深色模式 */
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
+    --color-brand: #2fa366;
+    --color-brand-hover: #3bb875;
+    --color-brand-soft: rgba(47, 163, 102, 0.16);
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+    --color-bg: #0f1411;
+    --color-surface: #18201b;
+    --color-surface-muted: #222c26;
+    --color-border: #2a362f;
+    --color-text: #eef3f0;
+    --color-text-secondary: #a3b1a8;
+    --color-text-muted: #76857b;
+
+    --color-live: #ff5c52;
+    --color-live-soft: rgba(255, 92, 82, 0.18);
   }
 }
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  padding: 0;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+a {
+  color: inherit;
+  text-decoration: none;
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+button {
+  font-family: inherit;
+  cursor: pointer;
 }
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
+
+/* 应用主容器：居中限制最大宽度，底部留出 Tab 栏与安全区空间 */
+.app-shell {
+  min-height: 100dvh;
+  max-width: var(--max-app-width);
+  margin: 0 auto;
+  background-color: var(--color-bg);
+  display: flex;
+  flex-direction: column;
 }
-p {
+
+.app-main {
+  flex: 1;
+  padding-bottom: calc(var(--tabbar-height) + var(--safe-bottom) + 16px);
+}
+
+/* 顶部导航栏：自动适配 iPhone 刘海安全区 */
+.page-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding-top: calc(var(--safe-top) + 12px);
+  padding-right: calc(var(--safe-right) + 16px);
+  padding-bottom: 12px;
+  padding-left: calc(var(--safe-left) + 16px);
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(var(--safe-top) + 52px);
+}
+
+.page-title {
   margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-text);
+  letter-spacing: 0.02em;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+/* 页面内容区 */
+.page-content {
+  padding: 16px;
+  padding-left: calc(var(--safe-left) + 16px);
+  padding-right: calc(var(--safe-right) + 16px);
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+/* 占位提示卡片 */
+.placeholder-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.placeholder-card h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  color: var(--color-text);
+}
+
+.placeholder-card p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-text-secondary);
 }

@@ -1,0 +1,49 @@
+/* 底部 Tab 栏样式：固定底部，自动避开 iPhone 底部横条安全区 */
+
+.tabbar {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: var(--max-app-width);
+  background-color: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  padding-bottom: var(--safe-bottom);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+  z-index: 20;
+}
+
+.tabbar-list {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  height: var(--tabbar-height);
+}
+
+.tabbar-item {
+  flex: 1;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  transition: color 0.15s ease;
+}
+
+.tabbar-item.active {
+  color: var(--color-brand);
+  font-weight: 600;
+}
+
+.tabbar-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
