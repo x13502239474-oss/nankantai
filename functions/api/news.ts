@@ -173,27 +173,38 @@ function hashId(prefix: string, input: string): string {
   return `${prefix}_${Math.abs(h)}`
 }
 
-/** 批量将英文短句数组翻译为简体中文（每批合并为一次请求，失败时优雅回退原文） */
+/** 批量将外语短句数组翻译为简体中文（自动识别英语/西语等，按编号精准还原每条译文） */
 async function translateBatchEnToZh(texts: string[]): Promise<string[]> {
   if (texts.length === 0) return []
   const cleaned = texts.map((t) => t.replace(/\s+/g, ' ').trim())
-  const joined = cleaned.join('\n')
+  const joined = cleaned.map((t, i) => `@@${i}@@ ${t}`).join('\n')
 
   try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(joined)}`
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t&q=${encodeURIComponent(joined)}`
     const res = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(4500),
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+      signal: AbortSignal.timeout(5500),
     })
     if (!res.ok) return cleaned
 
     const data = (await res.json()) as [Array<[string, string]>]
     const translatedFull = (data[0] ?? []).map((seg) => seg[0] ?? '').join('')
-    const lines = translatedFull.split('\n').map((l) => l.trim())
-    if (lines.length === cleaned.length) {
-      return lines.map((line, i) => line || cleaned[i])
+    const result = [...cleaned]
+
+    // 按每行开头的 @@index@@ 精准提取译文，不依赖严格行数相等
+    for (const rawLine of translatedFull.split('\n')) {
+      const m = rawLine.match(/^\s*@@\s*(\d+)\s*@@\s*(.*)$/)
+      if (!m) continue
+      const idx = Number(m[1])
+      const text = m[2].replace(/@@\s*\d+\s*@@/g, '').trim()
+      if (idx >= 0 && idx < result.length && text) {
+        result[idx] = text
+      }
     }
-    return cleaned
+    return result
   } catch {
     return cleaned
   }
