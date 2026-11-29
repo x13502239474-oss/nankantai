@@ -1,4 +1,8 @@
-import { TEAM_ZH_BY_ID } from './_teamNames'
+/**
+ * 实时国际足球新闻聚合接口（Cloudflare Pages Function）
+ * 数据源：BBC Sport 足球、Sky Sports 天空体育、ESPN FC 官方公开 RSS
+ * 每次请求由 Cloudflare 边缘节点实时拉取并缓存 3 分钟，持续自动更新
+ */
 
 interface NewsArticle {
   id: string
@@ -12,194 +16,225 @@ interface NewsArticle {
   relatedTeamIds: string[]
 }
 
-function inferTag(title: string): '转会' | '赛事' | '深度' | '数据' {
-  if (/转会|签约|官宣|租借|报价|续约|买断|夏窗|冬窗|加盟|离队/.test(title)) {
+const RSS_SOURCES = [
+  {
+    name: 'BBC Sport',
+    url: 'https://feeds.bbci.co.uk/sport/football/rss.xml',
+    limit: 14,
+  },
+  {
+    name: 'Sky Sports',
+    url: 'https://www.skysports.com/rss/12040',
+    limit: 10,
+  },
+  {
+    name: 'ESPN FC',
+    url: 'https://www.espn.com/espn/rss/soccer/news',
+    limit: 10,
+  },
+] as const
+
+/** 英文队名关键词 -> football-data.org 球队 ID 映射（用于“关注”筛选联动） */
+const TEAM_KEYWORDS: Array<{ id: string; patterns: RegExp }> = [
+  { id: 'team_57', patterns: /\bArsenal\b/i },
+  { id: 'team_58', patterns: /\bAston Villa\b|\bVilla\b/i },
+  { id: 'team_61', patterns: /\bChelsea\b/i },
+  { id: 'team_62', patterns: /\bEverton\b/i },
+  { id: 'team_63', patterns: /\bFulham\b/i },
+  { id: 'team_64', patterns: /\bLiverpool\b/i },
+  { id: 'team_65', patterns: /\bMan City\b|\bManchester City\b/i },
+  { id: 'team_66', patterns: /\bMan Utd\b|\bMan United\b|\bManchester United\b/i },
+  { id: 'team_67', patterns: /\bNewcastle\b/i },
+  { id: 'team_73', patterns: /\bTottenham\b|\bSpurs\b/i },
+  { id: 'team_76', patterns: /\bWolves\b|\bWolverhampton\b/i },
+  { id: 'team_351', patterns: /\bNottingham Forest\b|\bForest\b/i },
+  { id: 'team_354', patterns: /\bCrystal Palace\b|\bPalace\b/i },
+  { id: 'team_397', patterns: /\bBrighton\b/i },
+  { id: 'team_402', patterns: /\bBrentford\b/i },
+  { id: 'team_563', patterns: /\bWest Ham\b/i },
+  { id: 'team_1044', patterns: /\bBournemouth\b/i },
+  { id: 'team_86', patterns: /\bReal Madrid\b/i },
+  { id: 'team_81', patterns: /\bBarcelona\b|\bBarca\b/i },
+  { id: 'team_78', patterns: /\bAtletico\b/i },
+  { id: 'team_77', patterns: /\bAthletic Bilbao\b|\bAthletic Club\b/i },
+  { id: 'team_90', patterns: /\bReal Betis\b|\bBetis\b/i },
+  { id: 'team_92', patterns: /\bReal Sociedad\b/i },
+  { id: 'team_94', patterns: /\bVillarreal\b/i },
+  { id: 'team_559', patterns: /\bSevilla\b/i },
+  { id: 'team_98', patterns: /\bAC Milan\b/i },
+  { id: 'team_108', patterns: /\bInter Milan\b|\bInter\b/i },
+  { id: 'team_109', patterns: /\bJuventus\b|\bJuve\b/i },
+  { id: 'team_113', patterns: /\bNapoli\b/i },
+  { id: 'team_100', patterns: /\bRoma\b/i },
+  { id: 'team_5', patterns: /\bBayern\b/i },
+  { id: 'team_4', patterns: /\bDortmund\b|\bBVB\b/i },
+  { id: 'team_3', patterns: /\bLeverkusen\b/i },
+  { id: 'team_524', patterns: /\bPSG\b|\bParis Saint-Germain\b/i },
+]
+
+function decodeXmlEntities(str: string): string {
+  return str
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&#8217;/g, "'")
+    .replace(/&#8216;/g, "'")
+    .replace(/&#8220;|&#8221;/g, '"')
+    .replace(/&nbsp;/g, ' ')
+}
+
+function stripHtml(html: string): string {
+  return decodeXmlEntities(html)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function extractTag(xml: string, tagName: string): string {
+  const match = xml.match(
+    new RegExp(`<${tagName}[^>]*>([\\s\\S]*?)</${tagName}>`, 'i'),
+  )
+  return match ? decodeXmlEntities(match[1]).trim() : ''
+}
+
+function inferTag(text: string): '转会' | '赛事' | '深度' | '数据' {
+  if (
+    /\b(transfer|transfers|sign|signing|loan|contract|bid|deal|window|rumour|gossip|join|swap|clause)\b/i.test(
+      text,
+    )
+  ) {
     return '转会'
   }
-  if (/数据|统计|排名|积分榜|身价|纪录|效率|评分|射手榜/.test(title)) {
+  if (
+    /\b(stats|ratings|player ratings|table|record|numbers|data|xg|ranking|top scorer)\b/i.test(
+      text,
+    )
+  ) {
     return '数据'
   }
-  if (/深度|战术|复盘|解析|评论|观察|专访|揭秘|专栏/.test(title)) {
+  if (
+    /\b(analysis|tactics|opinion|column|interview|verdict|inside|feature|explained|how|why)\b/i.test(
+      text,
+    )
+  ) {
     return '深度'
   }
   return '赛事'
 }
 
-/** 根据标题中出现的中文队名，自动关联对应球队 ID（用于“关注”筛选联动） */
 function matchRelatedTeamIds(text: string): string[] {
-  const matched: string[] = []
-  for (const [idStr, zhName] of Object.entries(TEAM_ZH_BY_ID)) {
-    if (text.includes(zhName)) {
-      matched.push(`team_${idStr}`)
+  const ids: string[] = []
+  for (const team of TEAM_KEYWORDS) {
+    if (team.patterns.test(text)) {
+      ids.push(team.id)
     }
   }
-  return matched
+  return ids
 }
 
-/** 将北京时间字符串或秒级时间戳安全转为 ISO 时间（置顶文章若时间超前则归为当前时间） */
-function normalizePublishedAt(rawDate?: string, timestampSec?: number): string {
-  const nowMs = Date.now()
-  let ms = nowMs
-  if (rawDate && /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}$/.test(rawDate)) {
-    const parsed = new Date(rawDate.replace(' ', 'T') + '+08:00').getTime()
-    if (!Number.isNaN(parsed)) ms = parsed
-  } else if (typeof timestampSec === 'number' && timestampSec > 0) {
-    ms = timestampSec * 1000
+function hashId(prefix: string, input: string): string {
+  let h = 7
+  for (let i = 0; i < input.length; i += 1) {
+    h = (h * 31 + input.charCodeAt(i)) | 0
   }
-  // 置顶稿常使用未来年份排序，自动钳制到当前时间
-  if (ms > nowMs) ms = nowMs
-  return new Date(ms).toISOString()
+  return `${prefix}_${Math.abs(h)}`
 }
 
-/** 主数据源：懂球帝实时足球头条 */
-async function fetchDongqiudiNews(): Promise<NewsArticle[]> {
-  const res = await fetch('https://api.dongqiudi.com/app/tabs/web/1.json', {
+async function fetchRssSource(
+  sourceName: string,
+  url: string,
+  limit: number,
+): Promise<NewsArticle[]> {
+  const res = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nankantai/1.0)' },
   })
   if (!res.ok) return []
 
-  const data = (await res.json()) as {
-    articles?: Array<{
-      id: number
-      title?: string
-      description?: string
-      published_at?: string
-      sort_timestamp?: number
-      share?: string
-      url?: string
-      is_video?: boolean
-    }>
-  }
+  const xml = await res.text()
+  const items = xml.match(/<item>[\s\S]*?<\/item>/gi) ?? []
 
-  const list = data.articles ?? []
-  return list
-    .filter((item) => item.title && !item.is_video)
-    .slice(0, 25)
-    .map((item) => {
-      const title = (item.title ?? '').trim()
-      const desc = (item.description ?? '').trim()
-      const publishedAt = normalizePublishedAt(
-        item.published_at,
-        item.sort_timestamp,
-      )
-      const sourceUrl = item.share || item.url || undefined
+  return items
+    .slice(0, limit)
+    .map((itemXml) => {
+      const title = extractTag(itemXml, 'title')
+      const link = extractTag(itemXml, 'link')
+      const pubDate = extractTag(itemXml, 'pubDate')
+      const rawDesc = stripHtml(extractTag(itemXml, 'description'))
+      if (!title) return null
+
+      const parsedDate = pubDate ? new Date(pubDate).getTime() : Date.now()
+      const publishedAt = Number.isNaN(parsedDate)
+        ? new Date().toISOString()
+        : new Date(Math.min(parsedDate, Date.now())).toISOString()
+
       const summary =
-        desc ||
-        `来自懂球帝的最新足球资讯报道，点击“阅读原报道”可查看完整正文与赛况。`
+        rawDesc ||
+        `来自 ${sourceName} 的最新足球报道，点击下方可阅读原文。`
 
       const body = [
         summary,
-        `本条资讯实时同步自足球媒体「懂球帝」，发布时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
-        '点击下方“阅读原报道”按钮可直接跳转查看完整图文报道。',
+        `来源媒体：${sourceName}｜发布时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
+        '点击下方“阅读原报道”按钮即可直达原媒体页面查看完整图文内容。',
       ].join('\n\n')
 
+      const combined = `${title} ${summary}`
       return {
-        id: `dqd_${item.id}`,
+        id: hashId(sourceName.toLowerCase().replace(/\s+/g, ''), link || title),
         title,
         summary,
         body,
-        source: '懂球帝',
-        sourceUrl,
+        source: sourceName,
+        sourceUrl: link || undefined,
         publishedAt,
-        tag: inferTag(title),
-        relatedTeamIds: matchRelatedTeamIds(`${title} ${desc}`),
+        tag: inferTag(combined),
+        relatedTeamIds: matchRelatedTeamIds(combined),
       }
     })
-}
-
-/** 备用数据源：新浪体育国际足球实时滚动 */
-async function fetchSinaFootballNews(): Promise<NewsArticle[]> {
-  const res = await fetch(
-    'https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2513&k=&num=25&page=1',
-    {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nankantai/1.0)' },
-    },
-  )
-  if (!res.ok) return []
-
-  const data = (await res.json()) as {
-    result?: {
-      data?: Array<{
-        docid?: string
-        title?: string
-        intro?: string
-        media_name?: string
-        ctime?: string
-        url?: string
-      }>
-    }
-  }
-
-  const list = data.result?.data ?? []
-  return list
-    .filter(
-      (item) =>
-        item.title &&
-        item.media_name !== '新浪彩票' &&
-        !/胜负彩|欧赔|足彩|竞彩/.test(item.title),
-    )
-    .slice(0, 25)
-    .map((item, idx) => {
-      const title = (item.title ?? '').trim()
-      const cleanIntro = (item.intro ?? '')
-        .replace(/<[^>]*>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-      const source = item.media_name || '新浪体育'
-      const publishedAt = normalizePublishedAt(
-        undefined,
-        Number(item.ctime || 0),
-      )
-      const summary =
-        cleanIntro.slice(0, 140) ||
-        `来自「${source}」的最新足球报道，点击下方可阅读原文。`
-
-      const body = [
-        summary,
-        `本条资讯实时同步自「${source}」，发布时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
-        '点击下方“阅读原报道”按钮可直接查看完整全文。',
-      ].join('\n\n')
-
-      return {
-        id: `sina_${idx}_${(item.docid || '').replace(/[^a-zA-Z0-9]/g, '')}`,
-        title,
-        summary,
-        body,
-        source,
-        sourceUrl: item.url || undefined,
-        publishedAt,
-        tag: inferTag(title),
-        relatedTeamIds: matchRelatedTeamIds(`${title} ${cleanIntro}`),
-      }
-    })
+    .filter((item): item is NewsArticle => item !== null)
 }
 
 export async function onRequestGet(): Promise<Response> {
-  try {
-    let articles = await fetchDongqiudiNews()
-    if (articles.length === 0) {
-      articles = await fetchSinaFootballNews()
-    }
+  const results = await Promise.allSettled(
+    RSS_SOURCES.map((src) => fetchRssSource(src.name, src.url, src.limit)),
+  )
 
-    if (articles.length === 0) {
-      return Response.json(
-        { error: '暂未获取到实时足球新闻' },
-        { status: 502 },
-      )
-    }
+  const seen = new Set<string>()
+  const merged: NewsArticle[] = []
 
+  for (const result of results) {
+    if (result.status !== 'fulfilled') continue
+    for (const article of result.value) {
+      const key = article.title.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      merged.push(article)
+    }
+  }
+
+  merged.sort(
+    (a, b) =>
+      new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+  )
+
+  const articles = merged.slice(0, 30)
+
+  if (articles.length === 0) {
     return Response.json(
-      { articles },
-      {
-        headers: {
-          'Cache-Control': 'public, max-age=180, s-maxage=180',
-        },
-      },
-    )
-  } catch {
-    return Response.json(
-      { error: '新闻接口请求异常' },
+      { error: '暂未获取到实时足球新闻，请稍后重试' },
       { status: 502 },
     )
   }
+
+  return Response.json(
+    { articles },
+    {
+      headers: {
+        // 边缘缓存 3 分钟，之后自动实时拉取最新新闻
+        'Cache-Control': 'public, max-age=180, s-maxage=180',
+      },
+    },
+  )
 }
