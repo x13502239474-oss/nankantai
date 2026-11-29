@@ -93,6 +93,9 @@ export function MatchesPage() {
     <section>
       <header className="page-header">
         <h1 className="page-title">比分</h1>
+        <Link to="/standings" className="header-link-btn">
+          积分榜
+        </Link>
       </header>
 
       {!loading && !error && dateKeys.length > 0 && (

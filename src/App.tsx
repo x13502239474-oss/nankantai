@@ -5,6 +5,7 @@ import { MatchesPage } from './pages/MatchesPage'
 import { MePage } from './pages/MePage'
 import { NewsDetailPage } from './pages/NewsDetailPage'
 import { NewsPage } from './pages/NewsPage'
+import { StandingsPage } from './pages/StandingsPage'
 
 /** 应用根组件：配置主路由与底部 Tab 栏 */
 function App() {
@@ -17,6 +18,7 @@ function App() {
             <Route path="/news/:id" element={<NewsDetailPage />} />
             <Route path="/matches" element={<MatchesPage />} />
             <Route path="/matches/:id" element={<MatchDetailPage />} />
+            <Route path="/standings" element={<StandingsPage />} />
             <Route path="/me" element={<MePage />} />
             <Route path="*" element={<Navigate to="/news" replace />} />
           </Routes>

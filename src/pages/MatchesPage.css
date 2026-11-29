@@ -1,5 +1,21 @@
 /* 赛程与比分页样式 */
 
+.header-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  margin-right: -6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-brand);
+}
+
+.header-link-btn:active {
+  opacity: 0.7;
+}
+
 .date-strip {
   display: flex;
   gap: 8px;
