@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { TabBar } from './components/TabBar'
 import { MatchesPage } from './pages/MatchesPage'
 import { MePage } from './pages/MePage'
+import { NewsDetailPage } from './pages/NewsDetailPage'
 import { NewsPage } from './pages/NewsPage'
 
 /** 应用根组件：配置主路由与底部 Tab 栏 */
@@ -12,6 +13,7 @@ function App() {
         <main className="app-main">
           <Routes>
             <Route path="/news" element={<NewsPage />} />
+            <Route path="/news/:id" element={<NewsDetailPage />} />
             <Route path="/matches" element={<MatchesPage />} />
             <Route path="/me" element={<MePage />} />
             <Route path="*" element={<Navigate to="/news" replace />} />

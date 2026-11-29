@@ -1,0 +1,115 @@
+/* 资讯详情页样式：适合手机端长文阅读 */
+
+.detail-header {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px 0 4px;
+  margin-left: -8px;
+  border: none;
+  background: transparent;
+  color: var(--color-brand);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.back-btn:active {
+  opacity: 0.7;
+}
+
+.back-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.detail-header-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.article-container {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 20px 18px 24px;
+}
+
+.article-title {
+  margin: 0 0 12px;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+
+.article-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.article-summary {
+  margin: 16px 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--color-brand);
+  background-color: var(--color-surface-muted);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+.article-body {
+  margin-top: 16px;
+}
+
+.article-paragraph {
+  margin: 0 0 16px;
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--color-text);
+}
+
+.article-paragraph:last-child {
+  margin-bottom: 0;
+}
+
+.article-teams {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.article-teams-label {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.article-team-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
