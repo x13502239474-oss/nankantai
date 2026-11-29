@@ -515,7 +515,8 @@ export async function onRequestGet(): Promise<Response> {
     { articles },
     {
       headers: {
-        'Cache-Control': 'public, max-age=180, s-maxage=180',
+        // 边缘缓存 5 分钟，之后自动实时拉取最新新闻
+        'Cache-Control': 'public, max-age=300, s-maxage=300',
       },
     },
   )

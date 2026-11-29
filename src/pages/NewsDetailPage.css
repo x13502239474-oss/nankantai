@@ -105,6 +105,17 @@
   margin-bottom: 0;
 }
 
+.article-link-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.article-link-group .article-source-link {
+  margin-top: 0;
+}
+
 .article-source-link {
   display: flex;
   align-items: center;
@@ -116,6 +127,13 @@
   color: #ffffff;
   font-size: 15px;
   font-weight: 600;
+}
+
+.article-source-link--secondary {
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+  font-size: 14px;
 }
 
 .article-source-link:active {

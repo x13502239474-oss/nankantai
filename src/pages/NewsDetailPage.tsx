@@ -138,16 +138,51 @@ export function NewsDetailPage() {
               ))}
             </div>
 
-            {article.sourceUrl && (
-              <a
-                href={article.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="article-source-link"
-              >
-                {article.mediaType === 'video' ? '前往原频道观看 ↗' : '阅读原报道 ↗'}
-              </a>
-            )}
+            {article.sourceUrl &&
+              (() => {
+                const isForeignArticle =
+                  article.mediaType !== 'video' &&
+                  article.source !== '虎扑足球' &&
+                  article.source !== '直播吧' &&
+                  article.source !== '示例数据'
+
+                if (isForeignArticle) {
+                  const translatedUrl = `https://translate.google.com/translate?sl=auto&tl=zh-CN&u=${encodeURIComponent(article.sourceUrl)}`
+                  return (
+                    <div className="article-link-group">
+                      <a
+                        href={translatedUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="article-source-link"
+                      >
+                        中文翻译阅读原报道 ↗
+                      </a>
+                      <a
+                        href={article.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="article-source-link article-source-link--secondary"
+                      >
+                        查看外语原页 ↗
+                      </a>
+                    </div>
+                  )
+                }
+
+                return (
+                  <a
+                    href={article.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="article-source-link"
+                  >
+                    {article.mediaType === 'video'
+                      ? '前往原频道观看 ↗'
+                      : '阅读原报道 ↗'}
+                  </a>
+                )
+              })()}
 
             {article.relatedTeamIds.length > 0 && (
               <div className="article-teams">
