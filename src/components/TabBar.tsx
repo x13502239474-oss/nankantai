@@ -1,8 +1,12 @@
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import './TabBar.css'
 
 /** 底部三栏导航：资讯、比分、我的 */
 export function TabBar() {
+  const { pathname } = useLocation()
+  const isMatchesActive =
+    pathname.startsWith('/matches') || pathname.startsWith('/standings')
+
   return (
     <nav className="tabbar" aria-label="主导航">
       <div className="tabbar-list">
@@ -30,7 +34,7 @@ export function TabBar() {
 
         <NavLink
           to="/matches"
-          className={({ isActive }) => `tabbar-item${isActive ? ' active' : ''}`}
+          className={`tabbar-item${isMatchesActive ? ' active' : ''}`}
         >
           <svg
             className="tabbar-icon"

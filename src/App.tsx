@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { PwaStatusBar } from './components/PwaStatusBar'
 import { TabBar } from './components/TabBar'
 import { MatchDetailPage } from './pages/MatchDetailPage'
 import { MatchesPage } from './pages/MatchesPage'
@@ -7,7 +8,7 @@ import { NewsDetailPage } from './pages/NewsDetailPage'
 import { NewsPage } from './pages/NewsPage'
 import { StandingsPage } from './pages/StandingsPage'
 
-/** 应用根组件：配置主路由与底部 Tab 栏 */
+/** 应用根组件：配置主路由、PWA 状态提示与底部 Tab 栏 */
 function App() {
   return (
     <BrowserRouter>
@@ -23,6 +24,7 @@ function App() {
             <Route path="*" element={<Navigate to="/news" replace />} />
           </Routes>
         </main>
+        <PwaStatusBar />
         <TabBar />
       </div>
     </BrowserRouter>

@@ -1,0 +1,55 @@
+/* PWA 离线提示与新版本更新提示横幅 */
+
+.pwa-banners {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tabbar-height) + var(--safe-bottom) + 10px);
+  transform: translateX(-50%);
+  width: calc(100% - 24px);
+  max-width: calc(var(--max-app-width) - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.pwa-banner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 46px;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+}
+
+.pwa-banner--offline {
+  background-color: #3f4742;
+  color: #ffffff;
+}
+
+.pwa-banner--update {
+  background-color: var(--color-brand);
+  color: #ffffff;
+}
+
+.pwa-banner-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pwa-banner-btn:active {
+  background-color: rgba(255, 255, 255, 0.28);
+}
