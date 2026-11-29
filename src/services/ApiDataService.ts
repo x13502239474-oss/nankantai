@@ -9,12 +9,14 @@ import type { FootballDataService } from './FootballDataService'
 import { MockDataService } from './MockDataService'
 
 const LIVE_LEAGUES: League[] = [
-  { id: 'PL', name: '英超' },
-  { id: 'PD', name: '西甲' },
-  { id: 'SA', name: '意甲' },
-  { id: 'BL1', name: '德甲' },
-  { id: 'FL1', name: '法甲' },
-  { id: 'CL', name: '欧冠' },
+  { id: 'eng.1', name: '英超' },
+  { id: 'esp.1', name: '西甲' },
+  { id: 'ita.1', name: '意甲' },
+  { id: 'ger.1', name: '德甲' },
+  { id: 'fra.1', name: '法甲' },
+  { id: 'uefa.champions', name: '欧冠' },
+  { id: 'chn.1', name: '中超' },
+  { id: 'intl', name: '国家队' },
 ]
 
 /** 检测响应是否为合法 JSON（本地 Vite dev 无 Pages Functions 时会返回 HTML，用于优雅回退） */
@@ -53,7 +55,6 @@ export class ApiDataService implements FootballDataService {
     if (this.usingFallback) {
       return this.fallback.getLeagues()
     }
-    // 尝试探测一次接口可用性
     if (this.matchesCache === null) {
       await this.getMatches()
     }
@@ -64,12 +65,12 @@ export class ApiDataService implements FootballDataService {
     if (this.usingFallback) {
       return this.fallback.getTeams()
     }
-    // 先确保拉过赛程和英超/西甲积分榜，这样“我的”页能展示完整 40+ 支真实球队
     if (this.teamCache.size === 0) {
       await Promise.all([
         this.getMatches(),
-        this.getStandings('PL'),
-        this.getStandings('PD'),
+        this.getStandings('eng.1'),
+        this.getStandings('esp.1'),
+        this.getStandings('chn.1'),
       ])
     }
     if (this.usingFallback) {
@@ -118,6 +119,19 @@ export class ApiDataService implements FootballDataService {
   }
 
   async getMatchById(id: string): Promise<Match | null> {
+    // 实时单场详情接口：包含双方首发/替补阵容和比赛实时事件
+    if (id.includes('__')) {
+      const detail = await fetchApiJson<{ match: Match; teams: Team[] }>(
+        `/api/match?id=${encodeURIComponent(id)}`,
+      )
+      if (detail?.match) {
+        if (Array.isArray(detail.teams)) {
+          this.mergeTeams(detail.teams)
+        }
+        return detail.match
+      }
+    }
+
     if (!this.matchesCache) {
       await this.getMatches()
     }
@@ -130,7 +144,7 @@ export class ApiDataService implements FootballDataService {
     if (this.usingFallback) {
       return this.fallback.getStandings(leagueId)
     }
-    const targetLeague = leagueId || 'PL'
+    const targetLeague = leagueId || 'eng.1'
     const cached = this.standingsCache.get(targetLeague)
     if (cached) {
       return [cached]

@@ -26,6 +26,23 @@ export interface MatchEvent {
   playerName: string
 }
 
+/** 阵容单名球员 */
+export interface LineupPlayer {
+  id: string
+  name: string
+  jersey: string
+  position: string
+  starter: boolean
+}
+
+/** 单支球队的出场阵容 */
+export interface TeamLineup {
+  teamId: string
+  formation?: string
+  starters: LineupPlayer[]
+  substitutes: LineupPlayer[]
+}
+
 /** 单场比赛信息 */
 export interface Match {
   id: string
@@ -35,9 +52,16 @@ export interface Match {
   /** 带 +08:00 时区的 ISO 时间字符串 */
   kickoff: string
   status: MatchStatus
+  /** 进行中时间提示（如 68' / 半场） */
+  statusDetail?: string
   homeScore: number | null
   awayScore: number | null
   events: MatchEvent[]
+  /** 比赛双方阵容（比赛详情接口返回） */
+  lineups?: {
+    home: TeamLineup
+    away: TeamLineup
+  }
 }
 
 /** 资讯分类标签 */

@@ -1,32 +1,40 @@
-import { SUPPORTED_LEAGUES, translateTeamName } from './_teamNames'
-
-interface Env {
-  FOOTBALL_DATA_API_KEY?: string
-}
+import { ESPN_LEAGUES, translateEspnTeamName } from './_espnNames'
 
 interface CfContext {
   request: Request
-  env: Env
+}
+
+interface EspnStandingEntry {
+  team: {
+    id: string
+    displayName?: string
+    shortDisplayName?: string
+    abbreviation?: string
+  }
+  stats?: Array<{
+    name?: string
+    value?: number
+  }>
+}
+
+function getStat(entry: EspnStandingEntry, name: string): number {
+  const found = entry.stats?.find((s) => s.name === name)
+  return typeof found?.value === 'number' ? found.value : 0
 }
 
 export async function onRequestGet(context: CfContext): Promise<Response> {
-  const apiKey = context.env.FOOTBALL_DATA_API_KEY
-  if (!apiKey) {
-    return Response.json(
-      { error: '未配置 FOOTBALL_DATA_API_KEY 环境变量' },
-      { status: 500 },
-    )
-  }
-
   const reqUrl = new URL(context.request.url)
-  const rawLeague = (reqUrl.searchParams.get('league') || 'PL').toUpperCase()
-  const validCodes = new Set<string>(SUPPORTED_LEAGUES.map((l) => l.id))
-  const leagueId = validCodes.has(rawLeague) ? rawLeague : 'PL'
+  const rawLeague = reqUrl.searchParams.get('league') || 'eng.1'
+  const validCodes = new Set<string>(
+    ESPN_LEAGUES.filter((l) => l.hasStandings).map((l) => l.id),
+  )
+  const leagueId = validCodes.has(rawLeague) ? rawLeague : 'eng.1'
 
   const upstream = await fetch(
-    `https://api.football-data.org/v4/competitions/${leagueId}/standings`,
+    `https://site.api.espn.com/apis/v2/sports/soccer/${leagueId}/standings`,
     {
-      headers: { 'X-Auth-Token': apiKey },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nankantai/1.0)' },
+      signal: AbortSignal.timeout(6500),
     },
   )
 
@@ -38,27 +46,14 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
   }
 
   const data = (await upstream.json()) as {
-    standings?: Array<{
-      type: string
-      table: Array<{
-        position: number
-        team: { id: number; name: string; shortName?: string; tla?: string }
-        playedGames: number
-        won: number
-        draw: number
-        lost: number
-        goalsFor: number
-        goalsAgainst: number
-        points: number
-      }>
+    children?: Array<{
+      standings?: {
+        entries?: EspnStandingEntry[]
+      }
     }>
   }
 
-  const totalTable =
-    data.standings?.find((s) => s.type === 'TOTAL')?.table ??
-    data.standings?.[0]?.table ??
-    []
-
+  const entries = data.children?.[0]?.standings?.entries ?? []
   const teams: Array<{
     id: string
     name: string
@@ -66,27 +61,33 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
     leagueId: string
   }> = []
 
-  const rows = totalTable.map((row) => {
-    const teamId = `team_${row.team.id}`
+  const rows = entries.map((entry, idx) => {
+    const teamId = `espn_${entry.team.id}`
     teams.push({
       id: teamId,
-      name: translateTeamName(row.team.id, row.team.shortName, row.team.name),
-      shortName: row.team.tla || row.team.shortName || 'CLUB',
+      name: translateEspnTeamName(
+        entry.team.displayName,
+        entry.team.shortDisplayName,
+      ),
+      shortName: entry.team.abbreviation || entry.team.shortDisplayName || 'CLUB',
       leagueId,
     })
 
+    const rank = getStat(entry, 'rank') || idx + 1
     return {
-      rank: row.position,
+      rank,
       teamId,
-      played: row.playedGames,
-      won: row.won,
-      drawn: row.draw,
-      lost: row.lost,
-      goalsFor: row.goalsFor,
-      goalsAgainst: row.goalsAgainst,
-      points: row.points,
+      played: getStat(entry, 'gamesPlayed'),
+      won: getStat(entry, 'wins'),
+      drawn: getStat(entry, 'ties'),
+      lost: getStat(entry, 'losses'),
+      goalsFor: getStat(entry, 'pointsFor'),
+      goalsAgainst: getStat(entry, 'pointsAgainst'),
+      points: getStat(entry, 'points'),
     }
   })
+
+  rows.sort((a, b) => a.rank - b.rank || b.points - a.points)
 
   return Response.json(
     {

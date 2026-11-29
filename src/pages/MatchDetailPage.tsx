@@ -14,7 +14,9 @@ const EVENT_LABELS: Record<MatchEventType, string> = {
   sub: '换人',
 }
 
-/** 比赛详情页：展示双方球队比分与事件时间线 */
+type DetailTab = 'events' | 'lineups'
+
+/** 比赛详情页：展示双方球队比分、实时事件时间线与双方首发/替补阵容 */
 export function MatchDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -22,6 +24,7 @@ export function MatchDetailPage() {
   const [match, setMatch] = useState<Match | null>(null)
   const [leagueMap, setLeagueMap] = useState<Map<string, League>>(new Map())
   const [teamMap, setTeamMap] = useState<Map<string, Team>>(new Map())
+  const [activeTab, setActiveTab] = useState<DetailTab>('events')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -157,7 +160,9 @@ export function MatchDetailPage() {
                         {match.homeScore} - {match.awayScore}
                       </span>
                       <span className="match-status match-status--live">
-                        进行中
+                        {match.statusDetail
+                          ? `进行中 ${match.statusDetail}`
+                          : '进行中'}
                       </span>
                     </>
                   ) : (
@@ -182,41 +187,190 @@ export function MatchDetailPage() {
               </div>
             </div>
 
-            <div className="timeline-card">
-              <h2 className="timeline-heading">比赛事件时间线</h2>
-              {sortedEvents.length === 0 ? (
-                <p className="timeline-empty">暂无详细数据</p>
-              ) : (
-                <ol className="timeline-list">
-                  {sortedEvents.map((event, index) => {
-                    const isHome = event.teamId === match.homeTeamId
-                    const teamName =
-                      teamMap.get(event.teamId)?.name ?? event.teamId
-                    return (
-                      <li
-                        key={`${event.minute}-${event.type}-${index}`}
-                        className="timeline-item"
-                      >
-                        <span className="timeline-minute">{event.minute}&apos;</span>
-                        <span
-                          className={`timeline-badge timeline-badge--${event.type}`}
-                        >
-                          {EVENT_LABELS[event.type]}
-                        </span>
-                        <div className="timeline-info">
-                          <span className="timeline-player">
-                            {event.playerName}
-                          </span>
-                          <span className="timeline-team">
-                            {teamName}（{isHome ? '主队' : '客队'}）
-                          </span>
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ol>
-              )}
+            <div className="detail-tabs" role="tablist" aria-label="比赛详情视图">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'events'}
+                className={`detail-tab${activeTab === 'events' ? ' active' : ''}`}
+                onClick={() => setActiveTab('events')}
+              >
+                实时事件（{sortedEvents.length}）
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'lineups'}
+                className={`detail-tab${activeTab === 'lineups' ? ' active' : ''}`}
+                onClick={() => setActiveTab('lineups')}
+              >
+                双方阵容
+              </button>
             </div>
+
+            {activeTab === 'events' && (
+              <div className="timeline-card">
+                <h2 className="timeline-heading">比赛事件时间线</h2>
+                {sortedEvents.length === 0 ? (
+                  <p className="timeline-empty">暂无详细数据</p>
+                ) : (
+                  <ol className="timeline-list">
+                    {sortedEvents.map((event, index) => {
+                      const isHome = event.teamId === match.homeTeamId
+                      const teamName =
+                        teamMap.get(event.teamId)?.name ?? event.teamId
+                      return (
+                        <li
+                          key={`${event.minute}-${event.type}-${index}`}
+                          className="timeline-item"
+                        >
+                          <span className="timeline-minute">
+                            {event.minute}&apos;
+                          </span>
+                          <span
+                            className={`timeline-badge timeline-badge--${event.type}`}
+                          >
+                            {EVENT_LABELS[event.type]}
+                          </span>
+                          <div className="timeline-info">
+                            <span className="timeline-player">
+                              {event.playerName}
+                            </span>
+                            <span className="timeline-team">
+                              {teamName}（{isHome ? '主队' : '客队'}）
+                            </span>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'lineups' && (
+              <div className="lineups-wrap">
+                {!match.lineups ? (
+                  <div className="timeline-card">
+                    <p className="timeline-empty">
+                      暂无阵容数据（通常在赛前约 1 小时公布）
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="lineup-card">
+                      <div className="lineup-header-row">
+                        <div className="lineup-team-head">
+                          <span className="lineup-team-name">{homeName}</span>
+                          {match.lineups.home.formation && (
+                            <span className="lineup-formation">
+                              {match.lineups.home.formation}
+                            </span>
+                          )}
+                        </div>
+                        <div className="lineup-team-head lineup-team-head--away">
+                          <span className="lineup-team-name">{awayName}</span>
+                          {match.lineups.away.formation && (
+                            <span className="lineup-formation">
+                              {match.lineups.away.formation}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <h3 className="lineup-sub-heading">首发阵容</h3>
+                      <div className="lineup-grid">
+                        <ul className="lineup-col">
+                          {match.lineups.home.starters.map((p) => (
+                            <li key={p.id} className="lineup-player">
+                              <span className="lineup-jersey">{p.jersey}</span>
+                              <div className="lineup-player-text">
+                                <span className="lineup-player-name">
+                                  {p.name}
+                                </span>
+                                {p.position && (
+                                  <span className="lineup-player-pos">
+                                    {p.position}
+                                  </span>
+                                )}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <ul className="lineup-col">
+                          {match.lineups.away.starters.map((p) => (
+                            <li key={p.id} className="lineup-player">
+                              <span className="lineup-jersey lineup-jersey--away">
+                                {p.jersey}
+                              </span>
+                              <div className="lineup-player-text">
+                                <span className="lineup-player-name">
+                                  {p.name}
+                                </span>
+                                {p.position && (
+                                  <span className="lineup-player-pos">
+                                    {p.position}
+                                  </span>
+                                )}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+
+                    {(match.lineups.home.substitutes.length > 0 ||
+                      match.lineups.away.substitutes.length > 0) && (
+                      <div className="lineup-card">
+                        <h3 className="lineup-sub-heading">替补席</h3>
+                        <div className="lineup-grid">
+                          <ul className="lineup-col">
+                            {match.lineups.home.substitutes.map((p) => (
+                              <li key={p.id} className="lineup-player">
+                                <span className="lineup-jersey lineup-jersey--sub">
+                                  {p.jersey}
+                                </span>
+                                <div className="lineup-player-text">
+                                  <span className="lineup-player-name">
+                                    {p.name}
+                                  </span>
+                                  {p.position && (
+                                    <span className="lineup-player-pos">
+                                      {p.position}
+                                    </span>
+                                  )}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+
+                          <ul className="lineup-col">
+                            {match.lineups.away.substitutes.map((p) => (
+                              <li key={p.id} className="lineup-player">
+                                <span className="lineup-jersey lineup-jersey--sub">
+                                  {p.jersey}
+                                </span>
+                                <div className="lineup-player-text">
+                                  <span className="lineup-player-name">
+                                    {p.name}
+                                  </span>
+                                  {p.position && (
+                                    <span className="lineup-player-pos">
+                                      {p.position}
+                                    </span>
+                                  )}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>

@@ -18,12 +18,14 @@ export function StandingsPage() {
 
   const loadLeagues = useCallback(async () => {
     try {
-      const leagueList = await footballDataService.getLeagues()
+      const leagueList = (await footballDataService.getLeagues()).filter(
+        (l) => l.id !== 'intl',
+      )
       setLeagues(leagueList)
       setActiveLeagueId((prev) =>
         prev && leagueList.some((l) => l.id === prev)
           ? prev
-          : (leagueList[0]?.id ?? 'PL'),
+          : (leagueList[0]?.id ?? 'eng.1'),
       )
     } catch {
       setError('联赛列表加载失败，请稍后重试')

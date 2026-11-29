@@ -244,7 +244,9 @@ export function MatchesPage() {
                                   {match.homeScore} - {match.awayScore}
                                 </span>
                                 <span className="match-status match-status--live">
-                                  进行中
+                                  {match.statusDetail
+                                    ? `进行中 ${match.statusDetail}`
+                                    : '进行中'}
                                 </span>
                               </>
                             ) : (
