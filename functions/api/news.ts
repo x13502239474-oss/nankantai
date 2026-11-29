@@ -1,38 +1,25 @@
 import { TEAM_ZH_BY_ID } from './_teamNames'
 
-function decodeXmlEntities(str: string): string {
-  return str
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-}
-
-function stripHtml(html: string): string {
-  return decodeXmlEntities(html)
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function extractTag(xml: string, tagName: string): string {
-  const match = xml.match(
-    new RegExp(`<${tagName}[^>]*>([\\s\\S]*?)</${tagName}>`, 'i'),
-  )
-  return match ? decodeXmlEntities(match[1]).trim() : ''
+interface NewsArticle {
+  id: string
+  title: string
+  summary: string
+  body: string
+  source: string
+  sourceUrl?: string
+  publishedAt: string
+  tag: '转会' | '赛事' | '深度' | '数据'
+  relatedTeamIds: string[]
 }
 
 function inferTag(title: string): '转会' | '赛事' | '深度' | '数据' {
   if (/转会|签约|官宣|租借|报价|续约|买断|夏窗|冬窗|加盟|离队/.test(title)) {
     return '转会'
   }
-  if (/数据|统计|排名|榜|身价|纪录|效率|评分/.test(title)) {
+  if (/数据|统计|排名|积分榜|身价|纪录|效率|评分|射手榜/.test(title)) {
     return '数据'
   }
-  if (/深度|战术|复盘|解析|评论|观察|专访|揭秘/.test(title)) {
+  if (/深度|战术|复盘|解析|评论|观察|专访|揭秘|专栏/.test(title)) {
     return '深度'
   }
   return '赛事'
@@ -49,70 +36,170 @@ function matchRelatedTeamIds(text: string): string[] {
   return matched
 }
 
-export async function onRequestGet(): Promise<Response> {
-  const rssUrl =
-    'https://news.google.com/rss/search?q=%E8%B6%B3%E7%90%83+%E8%8B%B1%E8%B6%85+OR+%E8%A5%BF%E7%94%B2+OR+%E6%84%8F%E7%94%B2+OR+%E5%BE%B7%E7%94%B2+OR+%E6%AC%A7%E5%86%A0&hl=zh-CN&gl=CN&ceid=CN:zh-Hans'
+/** 将北京时间字符串或秒级时间戳安全转为 ISO 时间（置顶文章若时间超前则归为当前时间） */
+function normalizePublishedAt(rawDate?: string, timestampSec?: number): string {
+  const nowMs = Date.now()
+  let ms = nowMs
+  if (rawDate && /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}$/.test(rawDate)) {
+    const parsed = new Date(rawDate.replace(' ', 'T') + '+08:00').getTime()
+    if (!Number.isNaN(parsed)) ms = parsed
+  } else if (typeof timestampSec === 'number' && timestampSec > 0) {
+    ms = timestampSec * 1000
+  }
+  // 置顶稿常使用未来年份排序，自动钳制到当前时间
+  if (ms > nowMs) ms = nowMs
+  return new Date(ms).toISOString()
+}
 
-  const upstream = await fetch(rssUrl, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; NankantaiBot/1.0)',
-    },
+/** 主数据源：懂球帝实时足球头条 */
+async function fetchDongqiudiNews(): Promise<NewsArticle[]> {
+  const res = await fetch('https://api.dongqiudi.com/app/tabs/web/1.json', {
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nankantai/1.0)' },
   })
+  if (!res.ok) return []
 
-  if (!upstream.ok) {
-    return Response.json(
-      { error: `新闻源请求失败 (${upstream.status})` },
-      { status: upstream.status },
-    )
+  const data = (await res.json()) as {
+    articles?: Array<{
+      id: number
+      title?: string
+      description?: string
+      published_at?: string
+      sort_timestamp?: number
+      share?: string
+      url?: string
+      is_video?: boolean
+    }>
   }
 
-  const xml = await upstream.text()
-  const items = xml.match(/<item>[\s\S]*?<\/item>/gi) ?? []
+  const list = data.articles ?? []
+  return list
+    .filter((item) => item.title && !item.is_video)
+    .slice(0, 25)
+    .map((item) => {
+      const title = (item.title ?? '').trim()
+      const desc = (item.description ?? '').trim()
+      const publishedAt = normalizePublishedAt(
+        item.published_at,
+        item.sort_timestamp,
+      )
+      const sourceUrl = item.share || item.url || undefined
+      const summary =
+        desc ||
+        `来自懂球帝的最新足球资讯报道，点击“阅读原报道”可查看完整正文与赛况。`
 
-  const articles = items.slice(0, 30).map((itemXml, index) => {
-    const rawTitle = extractTag(itemXml, 'title')
-    const source = extractTag(itemXml, 'source') || '足球资讯'
-    // Google News 标题末尾常带 " - 来源名"，去掉重复尾巴让标题更清爽
-    const cleanTitle = rawTitle.replace(/\s*[-–—]\s*[^-–—]+$/, '').trim() || rawTitle
-    const link = extractTag(itemXml, 'link')
-    const pubDate = extractTag(itemXml, 'pubDate')
-    const rawDesc = stripHtml(extractTag(itemXml, 'description'))
-    const publishedAt = pubDate
-      ? new Date(pubDate).toISOString()
-      : new Date().toISOString()
+      const body = [
+        summary,
+        `本条资讯实时同步自足球媒体「懂球帝」，发布时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
+        '点击下方“阅读原报道”按钮可直接跳转查看完整图文报道。',
+      ].join('\n\n')
 
-    const summary =
-      rawDesc && rawDesc !== cleanTitle
-        ? rawDesc.slice(0, 140)
-        : `来自「${source}」的最新足球报道，点击下方可直达原文查看完整内容。`
+      return {
+        id: `dqd_${item.id}`,
+        title,
+        summary,
+        body,
+        source: '懂球帝',
+        sourceUrl,
+        publishedAt,
+        tag: inferTag(title),
+        relatedTeamIds: matchRelatedTeamIds(`${title} ${desc}`),
+      }
+    })
+}
 
-    const body = [
-      summary,
-      `本条资讯实时聚合自「${source}」，发布于 ${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
-      '为尊重原媒体版权，南看台仅展示新闻摘要，点击下方“阅读原报道”按钮即可查看完整全文。',
-    ].join('\n\n')
-
-    return {
-      id: `rss_${index}_${Math.abs(
-        Array.from(cleanTitle).reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7),
-      )}`,
-      title: cleanTitle,
-      summary,
-      body,
-      source,
-      sourceUrl: link || undefined,
-      publishedAt,
-      tag: inferTag(cleanTitle),
-      relatedTeamIds: matchRelatedTeamIds(`${cleanTitle} ${summary}`),
-    }
-  })
-
-  return Response.json(
-    { articles },
+/** 备用数据源：新浪体育国际足球实时滚动 */
+async function fetchSinaFootballNews(): Promise<NewsArticle[]> {
+  const res = await fetch(
+    'https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2513&k=&num=25&page=1',
     {
-      headers: {
-        'Cache-Control': 'public, max-age=300, s-maxage=300',
-      },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nankantai/1.0)' },
     },
   )
+  if (!res.ok) return []
+
+  const data = (await res.json()) as {
+    result?: {
+      data?: Array<{
+        docid?: string
+        title?: string
+        intro?: string
+        media_name?: string
+        ctime?: string
+        url?: string
+      }>
+    }
+  }
+
+  const list = data.result?.data ?? []
+  return list
+    .filter(
+      (item) =>
+        item.title &&
+        item.media_name !== '新浪彩票' &&
+        !/胜负彩|欧赔|足彩|竞彩/.test(item.title),
+    )
+    .slice(0, 25)
+    .map((item, idx) => {
+      const title = (item.title ?? '').trim()
+      const cleanIntro = (item.intro ?? '')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+      const source = item.media_name || '新浪体育'
+      const publishedAt = normalizePublishedAt(
+        undefined,
+        Number(item.ctime || 0),
+      )
+      const summary =
+        cleanIntro.slice(0, 140) ||
+        `来自「${source}」的最新足球报道，点击下方可阅读原文。`
+
+      const body = [
+        summary,
+        `本条资讯实时同步自「${source}」，发布时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
+        '点击下方“阅读原报道”按钮可直接查看完整全文。',
+      ].join('\n\n')
+
+      return {
+        id: `sina_${idx}_${(item.docid || '').replace(/[^a-zA-Z0-9]/g, '')}`,
+        title,
+        summary,
+        body,
+        source,
+        sourceUrl: item.url || undefined,
+        publishedAt,
+        tag: inferTag(title),
+        relatedTeamIds: matchRelatedTeamIds(`${title} ${cleanIntro}`),
+      }
+    })
+}
+
+export async function onRequestGet(): Promise<Response> {
+  try {
+    let articles = await fetchDongqiudiNews()
+    if (articles.length === 0) {
+      articles = await fetchSinaFootballNews()
+    }
+
+    if (articles.length === 0) {
+      return Response.json(
+        { error: '暂未获取到实时足球新闻' },
+        { status: 502 },
+      )
+    }
+
+    return Response.json(
+      { articles },
+      {
+        headers: {
+          'Cache-Control': 'public, max-age=180, s-maxage=180',
+        },
+      },
+    )
+  } catch {
+    return Response.json(
+      { error: '新闻接口请求异常' },
+      { status: 502 },
+    )
+  }
 }
