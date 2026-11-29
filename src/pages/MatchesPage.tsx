@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { StateMessage } from '../components/StateMessage'
 import { TeamBadge } from '../components/TeamBadge'
+import { useFollowedTeams } from '../hooks/useFollowedTeams'
 import { footballDataService } from '../services'
 import type { League, Match, Team } from '../types/football'
 import {
@@ -12,13 +13,18 @@ import {
 } from '../utils/time'
 import './MatchesPage.css'
 
-/** 赛程与比分页：支持日期切换、联赛筛选与按联赛分组展示 */
+type MatchScope = 'all' | 'following'
+
+/** 赛程与比分页：支持日期切换、“全部 / 关注”切换、联赛筛选与按联赛分组展示 */
 export function MatchesPage() {
+  const navigate = useNavigate()
+  const { followedTeamIds } = useFollowedTeams()
   const [leagues, setLeagues] = useState<League[]>([])
   const [teams, setTeams] = useState<Team[]>([])
   const [matches, setMatches] = useState<Match[]>([])
   const [selectedDate, setSelectedDate] = useState<string>('')
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>('all')
+  const [scope, setScope] = useState<MatchScope>('all')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -68,9 +74,17 @@ export function MatchesPage() {
   )
 
   const groupedMatches = useMemo(() => {
+    const followedSet = new Set(followedTeamIds)
     const filtered = matches.filter((m) => {
       if (getDateKey(m.kickoff) !== selectedDate) return false
       if (selectedLeagueId !== 'all' && m.leagueId !== selectedLeagueId) {
+        return false
+      }
+      if (
+        scope === 'following' &&
+        !followedSet.has(m.homeTeamId) &&
+        !followedSet.has(m.awayTeamId)
+      ) {
         return false
       }
       return true
@@ -87,15 +101,37 @@ export function MatchesPage() {
           ),
       }))
       .filter((group) => group.items.length > 0)
-  }, [leagues, matches, selectedDate, selectedLeagueId])
+  }, [leagues, matches, selectedDate, selectedLeagueId, scope, followedTeamIds])
 
   return (
     <section>
       <header className="page-header">
         <h1 className="page-title">比分</h1>
-        <Link to="/standings" className="header-link-btn">
-          积分榜
-        </Link>
+        <div className="matches-header-actions">
+          <div className="segment-control" role="tablist" aria-label="赛程范围">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scope === 'all'}
+              className={`segment-btn${scope === 'all' ? ' active' : ''}`}
+              onClick={() => setScope('all')}
+            >
+              全部
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scope === 'following'}
+              className={`segment-btn${scope === 'following' ? ' active' : ''}`}
+              onClick={() => setScope('following')}
+            >
+              关注
+            </button>
+          </div>
+          <Link to="/standings" className="header-link-btn">
+            积分榜
+          </Link>
+        </div>
       </header>
 
       {!loading && !error && dateKeys.length > 0 && (
@@ -154,11 +190,19 @@ export function MatchesPage() {
               ))}
             </div>
 
-            {groupedMatches.length === 0 ? (
+            {scope === 'following' && followedTeamIds.length === 0 ? (
               <StateMessage
                 type="empty"
-                title="当天暂无比赛"
-                description="可以切换其他日期或联赛查看赛程"
+                title="你还没有关注任何球队"
+                description="关注主队后，这里会只显示他们的赛程与比分"
+                actionLabel="去关注球队"
+                onAction={() => navigate('/me')}
+              />
+            ) : groupedMatches.length === 0 ? (
+              <StateMessage
+                type="empty"
+                title={scope === 'following' ? '当天暂无关注球队的比赛' : '当天暂无比赛'}
+                description="可以切换其他日期或切回“全部”查看赛程"
               />
             ) : (
               groupedMatches.map(({ league, items }) => (
