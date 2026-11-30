@@ -228,10 +228,12 @@ async function fetchBingTeamNews(
       continue
     }
 
-    const parsedMs = pubDate ? new Date(pubDate).getTime() : Date.now()
-    const publishedAt = Number.isNaN(parsedMs)
-      ? new Date().toISOString()
-      : new Date(Math.min(parsedMs, Date.now())).toISOString()
+    const parsedMs = pubDate ? new Date(pubDate).getTime() : Number.NaN
+    const maxAgeMs = 30 * 24 * 60 * 60 * 1000
+    if (Number.isNaN(parsedMs) || Date.now() - parsedMs > maxAgeMs) {
+      continue
+    }
+    const publishedAt = new Date(Math.min(parsedMs, Date.now())).toISOString()
     const summary = desc.slice(0, 180) || title
 
     list.push({

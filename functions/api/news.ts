@@ -60,28 +60,14 @@ const WEIBO_PUNDIT_SOURCES = [
   { name: '微博 · 足球报', query: '足球报 微博', limit: 5 },
 ] as const
 
-const YOUTUBE_VIDEO_SOURCES = [
-  {
-    name: 'Sky Sports 视频',
-    url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCNAf1k0yIjyGu3k9BwAg3lg',
-    limit: 4,
-  },
-  {
-    name: 'ESPN FC 视频',
-    url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UC6c1z7bA__85CIWZ_jpCK-Q',
-    limit: 4,
-  },
-  {
-    name: '英超官方',
-    url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCG5qGWdu8nIRZqJ_GgDwQ-w',
-    limit: 4,
-  },
-  {
-    name: '西甲官方',
-    url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCTv-XvfzLX3i4IGWAm4sbmA',
-    limit: 4,
-  },
-] as const
+/** 硬性新闻时效上限：最远不超过 30 天（一个月），杜绝几个月前的旧闻混入 */
+const MAX_NEWS_AGE_MS = 30 * 24 * 60 * 60 * 1000
+
+function isWithinFreshWindow(publishedAt: string): boolean {
+  const ms = new Date(publishedAt).getTime()
+  if (Number.isNaN(ms)) return false
+  return Date.now() - ms <= MAX_NEWS_AGE_MS
+}
 
 function decodeXmlEntities(str: string): string {
   return str
@@ -643,10 +629,11 @@ async function fetchWeiboPunditNews(
     }
     if (isNonFootballSport(title, desc, link)) continue
 
-    const parsedMs = pubDate ? new Date(pubDate).getTime() : Date.now()
-    const publishedAt = Number.isNaN(parsedMs)
-      ? new Date().toISOString()
-      : new Date(Math.min(parsedMs, Date.now())).toISOString()
+    const parsedMs = pubDate ? new Date(pubDate).getTime() : Number.NaN
+    if (Number.isNaN(parsedMs) || Date.now() - parsedMs > MAX_NEWS_AGE_MS) {
+      continue
+    }
+    const publishedAt = new Date(Math.min(parsedMs, Date.now())).toISOString()
     const summary =
       desc.slice(0, 180) ||
       `来自${sourceName}的足球热点评论与资讯，点击下方可阅读原文。`
@@ -693,9 +680,6 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
     ...RSS_ARTICLE_SOURCES.map((src) =>
       fetchRssArticleSource(src.name, src.url, src.limit),
     ),
-    ...YOUTUBE_VIDEO_SOURCES.map((src) =>
-      fetchYouTubeVideoSource(src.name, src.url, src.limit),
-    ),
   ]
 
   const results = await Promise.allSettled(tasks)
@@ -705,6 +689,9 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
   for (const result of results) {
     if (result.status !== 'fulfilled') continue
     for (const article of result.value) {
+      if (!isWithinFreshWindow(article.publishedAt)) {
+        continue
+      }
       if (isNonFootballSport(article.title, article.summary, article.sourceUrl)) {
         continue
       }
