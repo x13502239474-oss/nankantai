@@ -247,6 +247,7 @@ export class ApiDataService implements FootballDataService {
 
   async getTeamNews(
     teams: Array<{ id: string; name: string }>,
+    forceRefresh = false,
   ): Promise<Article[]> {
     if (teams.length === 0) return []
     const cacheKey = teams
@@ -255,19 +256,20 @@ export class ApiDataService implements FootballDataService {
       .join('|')
     const now = Date.now()
     const cached = this.teamNewsCache.get(cacheKey)
-    if (cached && now - cached.at < TEAM_NEWS_TTL_MS) {
+    if (!forceRefresh && cached && now - cached.at < TEAM_NEWS_TTL_MS) {
       return [...cached.data]
     }
 
     const param = encodeURIComponent(
       teams
-        .slice(0, 6)
+        .slice(0, 5)
         .map((t) => `${t.id}::${t.name}`)
         .join(','),
     )
-    const data = await fetchApiJson<{ articles: Article[] }>(
-      `/api/team-news?teams=${param}`,
-    )
+    const endpoint = forceRefresh
+      ? `/api/team-news?teams=${param}&force=1&t=${now}`
+      : `/api/team-news?teams=${param}`
+    const data = await fetchApiJson<{ articles: Article[] }>(endpoint)
     if (!data || !Array.isArray(data.articles)) {
       return cached ? [...cached.data] : []
     }

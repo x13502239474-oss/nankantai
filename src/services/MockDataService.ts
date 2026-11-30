@@ -35,6 +35,7 @@ export class MockDataService implements FootballDataService {
 
   async getTeamNews(
     teams: Array<{ id: string; name: string }>,
+    _forceRefresh?: boolean,
   ): Promise<Article[]> {
     const idSet = new Set(teams.map((t) => t.id))
     return this.articles.filter((a) =>

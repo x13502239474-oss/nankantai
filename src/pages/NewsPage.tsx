@@ -10,6 +10,47 @@ import './NewsPage.css'
 type FeedTab = 'all' | 'hot' | 'international' | 'domestic' | 'following' | 'video'
 
 const DOMESTIC_SOURCES = new Set(['虎扑足球', '直播吧', '新浪足球'])
+
+/** 常见豪门与中超主队虎扑专区直达映射，未收录球队自动回退虎扑精准搜索 */
+const HUPU_TEAM_ZONE_URL: Record<string, string> = {
+  阿森纳: 'https://bbs.hupu.com/arsenal',
+  曼城: 'https://bbs.hupu.com/mancity',
+  利物浦: 'https://bbs.hupu.com/liverpool',
+  曼联: 'https://bbs.hupu.com/manutd',
+  切尔西: 'https://bbs.hupu.com/chelsea',
+  热刺: 'https://bbs.hupu.com/hotspur',
+  托特纳姆热刺: 'https://bbs.hupu.com/hotspur',
+  纽卡斯尔联: 'https://bbs.hupu.com/newcastle',
+  纽卡斯尔: 'https://bbs.hupu.com/newcastle',
+  阿斯顿维拉: 'https://bbs.hupu.com/astonvilla',
+  皇家马德里: 'https://bbs.hupu.com/realmadrid',
+  皇马: 'https://bbs.hupu.com/realmadrid',
+  巴塞罗那: 'https://bbs.hupu.com/barcelona',
+  巴萨: 'https://bbs.hupu.com/barcelona',
+  马德里竞技: 'https://bbs.hupu.com/atletico',
+  国际米兰: 'https://bbs.hupu.com/inter',
+  AC米兰: 'https://bbs.hupu.com/acmilan',
+  尤文图斯: 'https://bbs.hupu.com/juventus',
+  那不勒斯: 'https://bbs.hupu.com/napoli',
+  罗马: 'https://bbs.hupu.com/roma',
+  拜仁慕尼黑: 'https://bbs.hupu.com/bayern',
+  多特蒙德: 'https://bbs.hupu.com/bvb',
+  勒沃库森: 'https://bbs.hupu.com/leverkusen',
+  巴黎圣日耳曼: 'https://bbs.hupu.com/psg',
+  上海海港: 'https://bbs.hupu.com/shanghaiport',
+  上海申花: 'https://bbs.hupu.com/shenhua',
+  北京国安: 'https://bbs.hupu.com/guoan',
+  山东泰山: 'https://bbs.hupu.com/taishan',
+  中国: 'https://bbs.hupu.com/china-soccer',
+  中国男足: 'https://bbs.hupu.com/china-soccer',
+}
+
+function getHupuZoneUrl(teamName: string): string {
+  return (
+    HUPU_TEAM_ZONE_URL[teamName] ??
+    `https://bbs.hupu.com/search?q=${encodeURIComponent(teamName)}`
+  )
+}
 const TAB_STORAGE_KEY = 'nankantai:news_tab'
 const AUTO_REFRESH_MS = 30 * 60 * 1000
 const PULL_THRESHOLD = 64
@@ -91,7 +132,11 @@ export function NewsPage() {
   const [followedExtraArticles, setFollowedExtraArticles] = useState<Article[]>(
     [],
   )
+  const [followedTeamsInfo, setFollowedTeamsInfo] = useState<
+    Array<{ id: string; name: string }>
+  >([])
   const [loadingFollowed, setLoadingFollowed] = useState(false)
+  const [followedRefreshTick, setFollowedRefreshTick] = useState(0)
   const [activeTab, setActiveTab] = useState<FeedTab>(readInitialTab)
   const [loading, setLoading] = useState(
     () => (initialCache?.articles.length ?? 0) === 0,
@@ -126,6 +171,9 @@ export function NewsPage() {
       )
       setArticles(sorted)
       setLastUpdated(Date.now())
+      if (forceRefresh) {
+        setFollowedRefreshTick((n) => n + 1)
+      }
     } catch {
       setError('资讯加载失败，请稍后重试')
     } finally {
@@ -142,7 +190,7 @@ export function NewsPage() {
     return () => window.clearInterval(timer)
   }, [loadArticles])
 
-  // 动态拉取并归档用户当前所关注任意主队的专属新闻，确保“关注”页永不空白且保留至少 10 条
+  // 动态拉取并归档用户当前所关注任意主队的专属新闻 + 虎扑专区热帖，确保单队稳定 20+ 条
   useEffect(() => {
     if (activeTab !== 'following' || followedTeamIds.length === 0) return
     let cancelled = false
@@ -171,12 +219,17 @@ export function NewsPage() {
           .map((id) => ({ id, name: teamMap.get(id)?.name || '' }))
           .filter((t) => Boolean(t.name))
 
+        if (!cancelled) {
+          setFollowedTeamsInfo(targetTeams)
+        }
         if (targetTeams.length === 0) return
-        const freshTeamArticles =
-          await footballDataService.getTeamNews(targetTeams)
+        const freshTeamArticles = await footballDataService.getTeamNews(
+          targetTeams,
+          followedRefreshTick > 0,
+        )
         if (cancelled) return
 
-        // 更新每个主队的本地历史归档（每队最多保留 20 条，保证至少 10 条历史可读）
+        // 更新每个主队的本地历史归档（每队最多保留 40 条，保证 20+ 条稳定可读）
         const nextArchive = { ...archive }
         for (const t of targetTeams) {
           const prevList = nextArchive[t.id] ?? []
@@ -196,7 +249,7 @@ export function NewsPage() {
                 new Date(b.publishedAt).getTime() -
                 new Date(a.publishedAt).getTime(),
             )
-            .slice(0, 20)
+            .slice(0, 40)
         }
         writeFollowedArchive(nextArchive)
 
@@ -222,7 +275,7 @@ export function NewsPage() {
     return () => {
       cancelled = true
     }
-  }, [activeTab, followedTeamIds, articles])
+  }, [activeTab, followedTeamIds, articles, followedRefreshTick])
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (window.scrollY <= 0 && !refreshing) {
@@ -459,6 +512,31 @@ export function NewsPage() {
                   : '下拉刷新试试获取最新足球动态'
               }
             />
+          )}
+
+        {!loading &&
+          !error &&
+          activeTab === 'following' &&
+          followedTeamsInfo.length > 0 && (
+            <div className="followed-zones-bar">
+              <div className="followed-zones-head">
+                <span className="followed-zones-title">主队虎扑专区</span>
+                <span>已聚合 {visibleArticles.length} 条</span>
+              </div>
+              <div className="followed-zones-links">
+                {followedTeamsInfo.map((t) => (
+                  <a
+                    key={t.id}
+                    href={getHupuZoneUrl(t.name)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="followed-zone-pill"
+                  >
+                    虎扑 · {t.name}专区 ↗
+                  </a>
+                ))}
+              </div>
+            </div>
           )}
 
         {!loading && !error && visibleArticles.length > 0 && (

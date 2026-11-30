@@ -17,8 +17,11 @@ export interface FootballDataService {
   getTeams(): Promise<Team[]>
   /** 获取全部资讯列表（forceRefresh 为 true 时跳过 30 分钟缓存强制拉取最新） */
   getArticles(forceRefresh?: boolean): Promise<Article[]>
-  /** 动态获取指定主队（按中文队名）的专属中文资讯，支持任意关注球队 */
-  getTeamNews(teams: Array<{ id: string; name: string }>): Promise<Article[]>
+  /** 动态获取指定主队（按中文队名）的专属中文资讯与虎扑专区热帖，支持任意关注球队 */
+  getTeamNews(
+    teams: Array<{ id: string; name: string }>,
+    forceRefresh?: boolean,
+  ): Promise<Article[]>
   /** 根据 ID 获取单篇资讯详情 */
   getArticleById(id: string): Promise<Article | null>
   /** 获取赛程与比分列表（可选传入北京时间日期 YYYY-MM-DD） */
