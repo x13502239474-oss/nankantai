@@ -50,42 +50,55 @@ const HOT_CLUB_NAMES = new Set([
   '迈阿密国际',
 ])
 
-/** 热门国家队豪门 + 中国队（自动兼容成年队、热身赛、U17/U20/U23 等 U 系列） */
-const HOT_NATIONAL_PREFIXES = [
-  '中国',
-  '英格兰',
-  '西班牙',
-  '法国',
-  '德国',
-  '意大利',
-  '葡萄牙',
-  '荷兰',
-  '比利时',
-  '克罗地亚',
-  '阿根廷',
-  '巴西',
-  '乌拉圭',
-  '哥伦比亚',
-  '日本',
-  '韩国',
-]
-
-/** 热门板块直接入选的重点大赛 */
-const HOT_LEAGUE_IDS = new Set([
-  'uefa.champions',
-  'chn.1',
-  'afc.champions',
-  'fifa.worldq.afc',
-  'fifa.world',
+/** 中国球队（含国足成年/U系列与中超/亚冠中资俱乐部） */
+const CHINESE_CLUB_NAMES = new Set([
+  '上海海港',
+  '上海申花',
+  '北京国安',
+  '山东泰山',
+  '成都蓉城',
+  '浙江队',
+  '天津津门虎',
+  '河南队',
+  '武汉三镇',
+  '青岛海牛',
+  '青岛西海岸',
+  '深圳新鹏城',
+  '大连英博',
+  '云南玉昆',
+  '重庆铜梁龙',
+  '辽宁铁人',
+  '长春亚泰',
+  '梅州客家',
+  '大埔',
+  '杰志',
 ])
 
-function isHotTeamName(name: string): boolean {
+/** 热门板块直接入选的重点俱乐部大赛（欧冠 + 中超；亚冠和国家队/U系列改为仅放中国相关场次） */
+const HOT_LEAGUE_IDS = new Set(['uefa.champions', 'chn.1'])
+
+/** 五大联赛及沙特/美职热门俱乐部赛事 */
+const CLUB_HOT_LEAGUE_IDS = new Set([
+  'eng.1',
+  'esp.1',
+  'ita.1',
+  'ger.1',
+  'fra.1',
+  'uefa.europa',
+  'uefa.europa.conf',
+  'ksa.1',
+  'usa.1',
+])
+
+function isChineseRelatedTeam(name: string): boolean {
   if (!name) return false
-  if (HOT_CLUB_NAMES.has(name)) return true
-  const base = name.replace(/U\d{2}$/i, '').trim()
-  return HOT_NATIONAL_PREFIXES.some(
-    (prefix) => base === prefix || name.startsWith(prefix),
-  )
+  if (name.includes('中国')) return true
+  return CHINESE_CLUB_NAMES.has(name)
+}
+
+function isHotClubName(name: string): boolean {
+  if (!name) return false
+  return HOT_CLUB_NAMES.has(name)
 }
 
 function addDays(dateKey: string, offsetDays: number): string {
@@ -294,10 +307,32 @@ export function MatchesPage() {
 
   const isHotMatch = useCallback(
     (m: Match) => {
-      if (HOT_LEAGUE_IDS.has(m.leagueId)) return true
       const hName = teamMap.get(m.homeTeamId)?.name ?? ''
       const aName = teamMap.get(m.awayTeamId)?.name ?? ''
-      return isHotTeamName(hName) || isHotTeamName(aName)
+
+      // 欧冠、中超直接入选热门
+      if (HOT_LEAGUE_IDS.has(m.leagueId)) return true
+
+      // 亚冠、国家队及 U17 等国际大赛：只放与中国球队 / 国足相关的比赛
+      if (
+        m.leagueId === 'afc.champions' ||
+        m.leagueId === 'afc.cup' ||
+        m.leagueId === 'fifa.world.u17' ||
+        m.leagueId === 'uefa.nations' ||
+        m.leagueId === 'intl' ||
+        m.leagueId === 'fifa.worldq.afc' ||
+        m.leagueId === 'fifa.worldq.uefa' ||
+        m.leagueId === 'fifa.world'
+      ) {
+        return isChineseRelatedTeam(hName) || isChineseRelatedTeam(aName)
+      }
+
+      // 五大联赛等俱乐部赛事：豪门出战入选热门
+      if (CLUB_HOT_LEAGUE_IDS.has(m.leagueId)) {
+        return isHotClubName(hName) || isHotClubName(aName)
+      }
+
+      return isChineseRelatedTeam(hName) || isChineseRelatedTeam(aName)
     },
     [teamMap],
   )
@@ -523,7 +558,7 @@ export function MatchesPage() {
               className={`filter-chip${selectedLeagueId === 'all' ? ' active' : ''}`}
               onClick={() => handleSelectLeague('all')}
             >
-              {scope === 'hot' ? '热门豪门与国足' : '全部联赛'}
+              {scope === 'hot' ? '热门比赛' : '全部联赛'}
             </button>
             {leagues.map((league) => {
               const count = matchCountByLeague.get(league.id) ?? 0
