@@ -12,7 +12,7 @@ import {
 } from '../utils/time'
 import './MatchesPage.css'
 
-type MatchScope = 'hot' | 'all' | 'following'
+type MatchScope = 'hot' | 'homeTeam' | 'all'
 
 /** 热门俱乐部豪门（五大联赛豪门 + 中超/沙特/美职焦点） */
 const HOT_CLUB_NAMES = new Set([
@@ -116,6 +116,35 @@ function buildDateRange(anchorKey: string, startOffset: number, endOffset: numbe
   return list
 }
 
+/** 从主队上下一个月赛程中，精准挑选最贴近当前时间的“近三场”（例如刚结束 1 场 + 接下来 2 场） */
+function pickNearestThreeMatches(list: Match[]): Match[] {
+  if (list.length <= 3) return list
+  const nowMs = Date.now()
+  const sorted = [...list].sort(
+    (a, b) => new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime(),
+  )
+  const firstUpcomingIdx = sorted.findIndex(
+    (m) => m.status !== 'finished' || new Date(m.kickoff).getTime() >= nowMs,
+  )
+  if (firstUpcomingIdx === -1) {
+    // 全部已结束：取最近 3 场
+    return sorted.slice(-3)
+  }
+  if (firstUpcomingIdx === 0) {
+    // 全部未开始：取最近即将开踢的 3 场
+    return sorted.slice(0, 3)
+  }
+  // 默认取刚结束的 1 场 + 接下来 2 场（如果后面不足 2 场则往前补齐 3 场）
+  const start = Math.max(0, Math.min(firstUpcomingIdx - 1, sorted.length - 3))
+  return sorted.slice(start, start + 3)
+}
+
+function formatMonthDayTime(iso: string): string {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
+  if (!m) return formatKickoffTime(iso)
+  return `${m[2]}-${m[3]} 北京时间 ${m[4]}:${m[5]}`
+}
+
 const PULL_PAST_THRESHOLD = 58
 
 /**
@@ -145,6 +174,15 @@ export function MatchesPage() {
   const [loadingPast, setLoadingPast] = useState(false)
   const [loadingFuture, setLoadingFuture] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // 主队比赛板块状态（上下一个月赛程 + 默认近三场）
+  const [homeTeamMatches, setHomeTeamMatches] = useState<Match[]>([])
+  const [homeTeamLoading, setHomeTeamLoading] = useState(false)
+  const [homeTeamError, setHomeTeamError] = useState<string | null>(null)
+  const [selectedHomeTeamId, setSelectedHomeTeamId] = useState<string>('all')
+  const [homeRangeMode, setHomeRangeMode] = useState<'recent3' | 'month'>(
+    'recent3',
+  )
 
   // 顶部下拉加载过往赛程的手势状态
   const touchStartYRef = useRef<number | null>(null)
@@ -207,6 +245,32 @@ export function MatchesPage() {
       cancelled = true
     }
   }, [anchorDate, fetchDatesBatch])
+
+  // 切换到「主队比赛」时加载已关注主队上下一个月的全部比赛
+  const loadHomeTeamSchedule = useCallback(async () => {
+    if (followedTeamIds.length === 0) {
+      setHomeTeamMatches([])
+      return
+    }
+    setHomeTeamLoading(true)
+    setHomeTeamError(null)
+    try {
+      const list = await footballDataService.getTeamSchedule(followedTeamIds)
+      const teamList = await footballDataService.getTeams()
+      setHomeTeamMatches(list)
+      setTeams(teamList)
+    } catch {
+      setHomeTeamError('主队赛程加载失败，请稍后重试')
+    } finally {
+      setHomeTeamLoading(false)
+    }
+  }, [followedTeamIds])
+
+  useEffect(() => {
+    if (scope === 'homeTeam') {
+      void loadHomeTeamSchedule()
+    }
+  }, [scope, loadHomeTeamSchedule])
 
   // 初次渲染把顶部日期条的「当前选中日」滚到居中位置
   useEffect(() => {
@@ -355,7 +419,6 @@ export function MatchesPage() {
   }, [allLoadedMatches])
 
   const daySections = useMemo(() => {
-    const followedSet = new Set(followedTeamIds)
     const keyword = searchText.trim().toLowerCase()
 
     return visibleDateKeys
@@ -372,10 +435,6 @@ export function MatchesPage() {
               aName.includes(keyword) ||
               lName.includes(keyword)
             )
-          }
-
-          if (scope === 'following') {
-            return followedSet.has(m.homeTeamId) || followedSet.has(m.awayTeamId)
           }
 
           if (selectedLeagueId !== 'all') {
@@ -407,7 +466,6 @@ export function MatchesPage() {
   }, [
     visibleDateKeys,
     matchesByDate,
-    followedTeamIds,
     searchText,
     scope,
     selectedLeagueId,
@@ -416,6 +474,28 @@ export function MatchesPage() {
     isHotMatch,
     todayKey,
   ])
+
+  const filteredHomeTeamMatches = useMemo(() => {
+    const base =
+      selectedHomeTeamId === 'all'
+        ? homeTeamMatches
+        : homeTeamMatches.filter(
+            (m) =>
+              m.homeTeamId === selectedHomeTeamId ||
+              m.awayTeamId === selectedHomeTeamId,
+          )
+    return base.sort(
+      (a, b) => new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime(),
+    )
+  }, [homeTeamMatches, selectedHomeTeamId])
+
+  const displayedHomeTeamMatches = useMemo(
+    () =>
+      homeRangeMode === 'recent3'
+        ? pickNearestThreeMatches(filteredHomeTeamMatches)
+        : filteredHomeTeamMatches,
+    [filteredHomeTeamMatches, homeRangeMode],
+  )
 
   const handleSelectScope = (nextScope: MatchScope) => {
     setScope(nextScope)
@@ -451,20 +531,23 @@ export function MatchesPage() {
             <button
               type="button"
               role="tab"
+              aria-selected={scope === 'homeTeam'}
+              className={`segment-btn${scope === 'homeTeam' ? ' active' : ''}`}
+              onClick={() => {
+                setScope('homeTeam')
+                setHomeRangeMode('recent3')
+              }}
+            >
+              主队
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={scope === 'all'}
               className={`segment-btn${scope === 'all' ? ' active' : ''}`}
               onClick={() => handleSelectScope('all')}
             >
               全部
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scope === 'following'}
-              className={`segment-btn${scope === 'following' ? ' active' : ''}`}
-              onClick={() => handleSelectScope('following')}
-            >
-              关注
             </button>
           </div>
           <Link to="/standings" className="header-link-btn">
@@ -473,7 +556,8 @@ export function MatchesPage() {
         </div>
       </header>
 
-      {/* 灵活日期导航条：前后 15 天自由滑动 + 日历任选一天 + 一键回今天 */}
+      {/* 灵活日期导航条（主队板块自带上下一个月视图，不展示普通日期条） */}
+      {scope !== 'homeTeam' && (
       <div className="date-bar-wrap">
         <div
           ref={dateStripRef}
@@ -524,8 +608,9 @@ export function MatchesPage() {
           <span className="bj-tz-badge">北京时间</span>
         </div>
       </div>
+      )}
 
-      {pullPastPx > 0 && (
+      {scope !== 'homeTeam' && pullPastPx > 0 && (
         <div
           className="pull-past-indicator"
           style={{ height: Math.max(28, pullPastPx) }}
@@ -537,6 +622,182 @@ export function MatchesPage() {
       )}
 
       <div className="page-content">
+        {/* 主队比赛专属视图：默认近三场 + 可一键展开上下一个月全部比赛 */}
+        {scope === 'homeTeam' ? (
+          <div className="home-team-section">
+            {followedTeamIds.length === 0 ? (
+              <StateMessage
+                type="empty"
+                title="你还没有选择主队"
+                description="在“我的”页面关注你的主队后，这里将展示主队近三场及上下一个月的全部赛程"
+                actionLabel="去选择主队"
+                onAction={() => navigate('/me')}
+              />
+            ) : (
+              <>
+                {followedTeamIds.length > 1 && (
+                  <div
+                    className="league-filter league-filter--scroll"
+                    role="group"
+                    aria-label="筛选主队"
+                  >
+                    <button
+                      type="button"
+                      className={`filter-chip${selectedHomeTeamId === 'all' ? ' active' : ''}`}
+                      onClick={() => setSelectedHomeTeamId('all')}
+                    >
+                      全部主队 ({followedTeamIds.length})
+                    </button>
+                    {followedTeamIds.map((tid) => (
+                      <button
+                        key={tid}
+                        type="button"
+                        className={`filter-chip${selectedHomeTeamId === tid ? ' active' : ''}`}
+                        onClick={() => setSelectedHomeTeamId(tid)}
+                      >
+                        {teamMap.get(tid)?.name ?? tid}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="home-range-bar">
+                  <button
+                    type="button"
+                    className={`home-range-btn${homeRangeMode === 'recent3' ? ' active' : ''}`}
+                    onClick={() => setHomeRangeMode('recent3')}
+                  >
+                    主队近三场
+                  </button>
+                  <button
+                    type="button"
+                    className={`home-range-btn${homeRangeMode === 'month' ? ' active' : ''}`}
+                    onClick={() => setHomeRangeMode('month')}
+                  >
+                    上下一个月全部（{filteredHomeTeamMatches.length} 场）
+                  </button>
+                </div>
+
+                {homeTeamLoading && (
+                  <StateMessage
+                    type="loading"
+                    title="正在加载主队上下一个月赛程..."
+                  />
+                )}
+
+                {!homeTeamLoading && homeTeamError && (
+                  <StateMessage
+                    type="error"
+                    title={homeTeamError}
+                    actionLabel="重新加载"
+                    onAction={() => void loadHomeTeamSchedule()}
+                  />
+                )}
+
+                {!homeTeamLoading &&
+                  !homeTeamError &&
+                  displayedHomeTeamMatches.length === 0 && (
+                    <StateMessage
+                      type="empty"
+                      title="主队上下一个月暂无比赛安排"
+                      description="可能正值休赛期或国际比赛日间隙"
+                    />
+                  )}
+
+                {!homeTeamLoading &&
+                  !homeTeamError &&
+                  displayedHomeTeamMatches.length > 0 && (
+                    <>
+                      <div className="match-list">
+                        {displayedHomeTeamMatches.map((match) => {
+                          const home = teamMap.get(match.homeTeamId)
+                          const away = teamMap.get(match.awayTeamId)
+                          const homeName = home?.name ?? match.homeTeamId
+                          const awayName = away?.name ?? match.awayTeamId
+                          const lName =
+                            leagueMap.get(match.leagueId) ?? match.leagueId
+
+                          return (
+                            <Link
+                              key={match.id}
+                              to={`/matches/${match.id}`}
+                              className="match-card match-card--with-time"
+                            >
+                              <div className="match-card-meta">
+                                <span className="match-bj-time">
+                                  {lName} · {formatMonthDayTime(match.kickoff)}
+                                </span>
+                                {match.status === 'live' ? (
+                                  <span className="match-status match-status--live">
+                                    {match.statusDetail
+                                      ? `进行中 ${match.statusDetail}`
+                                      : '进行中'}
+                                  </span>
+                                ) : match.status === 'finished' ? (
+                                  <span className="match-status">已结束</span>
+                                ) : (
+                                  <span className="match-status">未开始</span>
+                                )}
+                              </div>
+
+                              <div className="match-card-body">
+                                <div className="match-team match-team--home">
+                                  <span className="match-team-name">
+                                    {homeName}
+                                  </span>
+                                  <TeamBadge
+                                    teamId={match.homeTeamId}
+                                    teamName={homeName}
+                                    size="sm"
+                                  />
+                                </div>
+
+                                <div className="match-center">
+                                  {match.status === 'scheduled' ? (
+                                    <span className="match-vs">VS</span>
+                                  ) : (
+                                    <span
+                                      className={`match-score${match.status === 'live' ? ' match-score--live' : ''}`}
+                                    >
+                                      {match.homeScore} - {match.awayScore}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="match-team match-team--away">
+                                  <TeamBadge
+                                    teamId={match.awayTeamId}
+                                    teamName={awayName}
+                                    size="sm"
+                                  />
+                                  <span className="match-team-name">
+                                    {awayName}
+                                  </span>
+                                </div>
+                              </div>
+                            </Link>
+                          )
+                        })}
+                      </div>
+
+                      {homeRangeMode === 'recent3' &&
+                        filteredHomeTeamMatches.length > 3 && (
+                          <button
+                            type="button"
+                            className="load-more-days-btn load-more-days-btn--bottom"
+                            onClick={() => setHomeRangeMode('month')}
+                          >
+                            展开主队上下一个月全部赛程（共{' '}
+                            {filteredHomeTeamMatches.length} 场）↓
+                          </button>
+                        )}
+                    </>
+                  )}
+              </>
+            )}
+          </div>
+        ) : (
+        <>
         <div className="match-search-bar">
           <input
             type="search"
@@ -547,7 +808,7 @@ export function MatchesPage() {
           />
         </div>
 
-        {!searchText.trim() && scope !== 'following' && (
+        {!searchText.trim() && (
           <div
             className="league-filter league-filter--scroll"
             role="group"
@@ -612,17 +873,7 @@ export function MatchesPage() {
                   : `↑ 继续加载更早一周（已展开前 ${pastLoadedDays} 天）`}
             </button>
 
-            {scope === 'following' &&
-            !searchText.trim() &&
-            followedTeamIds.length === 0 ? (
-              <StateMessage
-                type="empty"
-                title="你还没有关注任何球队"
-                description="关注主队后，这里会只显示他们的赛程与比分"
-                actionLabel="去关注球队"
-                onAction={() => navigate('/me')}
-              />
-            ) : daySections.length === 0 ? (
+            {daySections.length === 0 ? (
               <StateMessage
                 type="empty"
                 title={
@@ -740,6 +991,8 @@ export function MatchesPage() {
                 : `↓ 继续查看未来 7 天赛程（当前已加载至 ${addDays(anchorDate, futureLoadedDays)}）`}
             </button>
           </>
+        )}
+        </>
         )}
       </div>
     </section>

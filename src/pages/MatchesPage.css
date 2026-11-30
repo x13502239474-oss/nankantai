@@ -391,3 +391,37 @@
 .league-group-title--today {
   color: var(--color-brand);
 }
+
+/* 主队比赛板块：近三场 / 上下一个月切换 */
+.home-team-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-range-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-muted);
+}
+
+.home-range-btn {
+  min-height: 38px;
+  padding: 0 8px;
+  border: none;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-range-btn.active {
+  background-color: var(--color-surface);
+  color: var(--color-brand);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}

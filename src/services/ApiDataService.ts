@@ -233,6 +233,26 @@ export class ApiDataService implements FootballDataService {
     return [...data.matches]
   }
 
+  async getTeamSchedule(teamIds: string[]): Promise<Match[]> {
+    if (teamIds.length === 0) return []
+    if (this.usingFallback) {
+      return this.fallback.getTeamSchedule(teamIds)
+    }
+    const query = encodeURIComponent(teamIds.join(','))
+    const data = await fetchApiJson<{
+      matches: Match[]
+      teams: Team[]
+    }>(`/api/team-schedule?ids=${query}`)
+
+    if (!data || !Array.isArray(data.matches)) {
+      return this.fallback.getTeamSchedule(teamIds)
+    }
+    if (Array.isArray(data.teams)) {
+      this.mergeTeams(data.teams)
+    }
+    return [...data.matches]
+  }
+
   async getMatchById(id: string): Promise<Match | null> {
     // 实时单场详情接口：包含双方首发/替补阵容和比赛实时事件
     if (id.includes('__')) {
