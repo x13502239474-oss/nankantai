@@ -113,3 +113,58 @@
   font-weight: 700;
   color: var(--color-text-secondary);
 }
+
+/* 积分榜 / 射手榜 / 助攻榜切换栏 */
+.board-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-muted);
+}
+
+.board-mode-btn {
+  min-height: 38px;
+  border: none;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.board-mode-btn.active {
+  background-color: var(--color-surface);
+  color: var(--color-brand);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.leader-player-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+
+.leader-player-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+  max-width: 135px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.leader-team-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}

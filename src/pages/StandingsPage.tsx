@@ -6,18 +6,22 @@ import { footballDataService } from '../services'
 import type {
   League,
   LeagueStandings,
+  PlayerLeaderRow,
   StandingRow,
   Team,
 } from '../types/football'
 import './StandingsPage.css'
 
-/** 积分榜页：支持 20+ 联赛与多分组赛事（欧国联/亚冠/U17世界杯等）按积分展示 */
+type BoardTab = 'table' | 'scorers' | 'assists'
+
+/** 数据榜页：支持 20+ 联赛的积分榜、射手榜与助攻榜 */
 export function StandingsPage() {
   const navigate = useNavigate()
   const [leagues, setLeagues] = useState<League[]>([])
   const [teams, setTeams] = useState<Team[]>([])
   const [standing, setStanding] = useState<LeagueStandings | null>(null)
   const [activeLeagueId, setActiveLeagueId] = useState<string>('')
+  const [activeBoard, setActiveBoard] = useState<BoardTab>('table')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -154,6 +158,57 @@ export function StandingsPage() {
     </div>
   )
 
+  const renderLeaderTable = (
+    rows: PlayerLeaderRow[],
+    mode: 'scorers' | 'assists',
+  ) => (
+    <div className="standings-card">
+      <table className="standings-table">
+        <thead>
+          <tr>
+            <th className="standings-col-rank">排名</th>
+            <th className="standings-col-team">球员 / 球队</th>
+            <th>场次</th>
+            <th>{mode === 'scorers' ? '助攻' : '进球'}</th>
+            <th className="standings-col-points">
+              {mode === 'scorers' ? '进球' : '助攻'}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${mode}_${row.playerId}_${row.rank}`}>
+              <td
+                className={`standings-col-rank${row.rank <= 3 ? ' top-zone' : ''}`}
+              >
+                {row.rank}
+              </td>
+              <td className="standings-col-team">
+                <div className="leader-player-cell">
+                  <span className="leader-player-name">{row.playerName}</span>
+                  <span className="leader-team-sub">
+                    <TeamBadge
+                      teamId={row.teamId}
+                      teamName={row.teamName}
+                      size="sm"
+                    />
+                    <span>{row.teamName}</span>
+                  </span>
+                </div>
+              </td>
+              <td>{row.matches > 0 ? row.matches : '-'}</td>
+              <td>{mode === 'scorers' ? row.assists : row.goals}</td>
+              <td className="standings-col-points">{row.value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+
+  const scorerRows = standing?.scorers ?? []
+  const assistRows = standing?.assists ?? []
+
   return (
     <section>
       <header className="page-header detail-header">
@@ -177,7 +232,7 @@ export function StandingsPage() {
           </svg>
           <span>返回</span>
         </button>
-        <h1 className="detail-header-title">积分榜</h1>
+        <h1 className="detail-header-title">数据榜</h1>
       </header>
 
       <div className="page-content">
@@ -198,7 +253,37 @@ export function StandingsPage() {
           </div>
         )}
 
-        {loading && <StateMessage type="loading" title="正在加载积分榜..." />}
+        <div className="board-mode-tabs" role="tablist" aria-label="榜单类型">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeBoard === 'table'}
+            className={`board-mode-btn${activeBoard === 'table' ? ' active' : ''}`}
+            onClick={() => setActiveBoard('table')}
+          >
+            积分榜
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeBoard === 'scorers'}
+            className={`board-mode-btn${activeBoard === 'scorers' ? ' active' : ''}`}
+            onClick={() => setActiveBoard('scorers')}
+          >
+            射手榜
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeBoard === 'assists'}
+            className={`board-mode-btn${activeBoard === 'assists' ? ' active' : ''}`}
+            onClick={() => setActiveBoard('assists')}
+          >
+            助攻榜
+          </button>
+        </div>
+
+        {loading && <StateMessage type="loading" title="正在加载数据榜..." />}
 
         {!loading && error && (
           <StateMessage
@@ -209,11 +294,11 @@ export function StandingsPage() {
           />
         )}
 
-        {!loading && !error && displayGroups.length === 0 && (
+        {!loading && !error && activeBoard === 'table' && displayGroups.length === 0 && (
           <StateMessage type="empty" title="暂无积分榜数据" />
         )}
 
-        {!loading && !error && displayGroups.length > 0 && (
+        {!loading && !error && activeBoard === 'table' && displayGroups.length > 0 && (
           <div className="standings-groups">
             {displayGroups.map((group, idx) => (
               <div key={group.name || idx} className="standings-group-block">
@@ -225,6 +310,28 @@ export function StandingsPage() {
             ))}
           </div>
         )}
+
+        {!loading && !error && activeBoard === 'scorers' && scorerRows.length === 0 && (
+          <StateMessage
+            type="empty"
+            title="该赛事暂未公布射手榜数据"
+            description="可切换英超、西甲、意甲、德甲、法甲、欧冠、中超等赛事查看"
+          />
+        )}
+
+        {!loading && !error && activeBoard === 'scorers' && scorerRows.length > 0 &&
+          renderLeaderTable(scorerRows, 'scorers')}
+
+        {!loading && !error && activeBoard === 'assists' && assistRows.length === 0 && (
+          <StateMessage
+            type="empty"
+            title="该赛事暂未公布助攻榜数据"
+            description="可切换英超、西甲、意甲、德甲、法甲、欧冠、中超等赛事查看"
+          />
+        )}
+
+        {!loading && !error && activeBoard === 'assists' && assistRows.length > 0 &&
+          renderLeaderTable(assistRows, 'assists')}
       </div>
     </section>
   )

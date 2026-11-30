@@ -173,10 +173,27 @@ export interface StandingGroup {
   rows: StandingRow[]
 }
 
-/** 单个联赛的完整积分榜 */
+/** 射手榜 / 助攻榜单行球员数据 */
+export interface PlayerLeaderRow {
+  rank: number
+  playerId: string
+  playerName: string
+  teamId: string
+  teamName: string
+  matches: number
+  goals: number
+  assists: number
+  value: number
+}
+
+/** 单个联赛的完整积分榜（附带射手榜与助攻榜） */
 export interface LeagueStandings {
   leagueId: string
   rows: StandingRow[]
   /** 多分组赛事（欧国联/亚冠/U17世界杯/美职联等）按组展示 */
   groups?: StandingGroup[]
+  /** 联赛射手榜 */
+  scorers?: PlayerLeaderRow[]
+  /** 联赛助攻榜 */
+  assists?: PlayerLeaderRow[]
 }
