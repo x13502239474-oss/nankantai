@@ -228,8 +228,24 @@ export class ApiDataService implements FootballDataService {
     }
 
     const endpoint = forceRefresh ? `/api/news?force=1&t=${now}` : '/api/news'
-    const data = await fetchApiJson<{ articles: Article[] }>(endpoint)
-    if (!data || !Array.isArray(data.articles) || data.articles.length === 0) {
+    const videosEndpoint = forceRefresh
+      ? `/api/videos?force=1&t=${now}`
+      : '/api/videos'
+    const [data, videosData] = await Promise.all([
+      fetchApiJson<{ articles: Article[] }>(endpoint),
+      fetchApiJson<{ articles: Article[] }>(videosEndpoint),
+    ])
+    const mainArticles = Array.isArray(data?.articles) ? data.articles : []
+    const biliArticles = Array.isArray(videosData?.articles)
+      ? videosData.articles
+      : []
+    const mergedMap = new Map<string, Article>()
+    for (const a of [...biliArticles, ...mainArticles]) {
+      if (!mergedMap.has(a.id)) mergedMap.set(a.id, a)
+    }
+    const merged = Array.from(mergedMap.values())
+
+    if (merged.length === 0) {
       if (this.articlesCache) return [...this.articlesCache]
       const persisted = readPersistedArticles()
       if (persisted && persisted.articles.length > 0) {
@@ -239,10 +255,10 @@ export class ApiDataService implements FootballDataService {
       }
       return this.fallback.getArticles()
     }
-    this.articlesCache = data.articles
+    this.articlesCache = merged
     this.articlesCachedAt = now
-    writePersistedArticles(data.articles, now)
-    return [...data.articles]
+    writePersistedArticles(merged, now)
+    return [...merged]
   }
 
   async getTeamNews(

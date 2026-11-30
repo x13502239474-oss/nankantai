@@ -60,17 +60,6 @@ const WEIBO_PUNDIT_SOURCES = [
   { name: '微博 · 足球报', query: '足球报 微博', limit: 5 },
 ] as const
 
-const BILIBILI_CREATOR_SOURCES = [
-  { label: 'B站 · 詹俊', keyword: '詹俊 足球', limit: 5 },
-  { label: 'B站 · 王楚琪', keyword: '王楚琪 足球', limit: 5 },
-  { label: 'B站 · 李老八', keyword: '李老八 足球', limit: 4 },
-  { label: 'B站 · 李可可', keyword: '李可可 足球', limit: 4 },
-  { label: 'B站 · 谢宇宁', keyword: '谢宇宁 足球', limit: 4 },
-  { label: 'B站 · 汉青书', keyword: '汉青书 足球', limit: 4 },
-  { label: 'B站 · 司马尘', keyword: '司马尘 足球', limit: 4 },
-  { label: 'B站 · 足球战术复盘', keyword: '英超 欧冠 战术复盘', limit: 5 },
-] as const
-
 const YOUTUBE_VIDEO_SOURCES = [
   {
     name: 'Sky Sports 视频',
@@ -618,193 +607,6 @@ async function fetchSocialPunditSource(
   return list
 }
 
-/** 获取 B站访客 buvid3/buvid4 Cookie，避免 Cloudflare 机房 IP 触发搜索接口 412 风控 */
-async function fetchBilibiliVisitorCookie(): Promise<string> {
-  try {
-    const res = await fetch('https://api.bilibili.com/x/frontend/finger/spi', {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        Referer: 'https://www.bilibili.com/',
-      },
-      signal: AbortSignal.timeout(3500),
-    })
-    if (!res.ok) return ''
-    const data = (await res.json()) as {
-      data?: { b_3?: string; b_4?: string }
-    }
-    const b3 = data.data?.b_3?.trim()
-    const b4 = data.data?.b_4?.trim()
-    if (b3 && b4) return `buvid3=${b3}; buvid4=${b4}`
-    if (b3) return `buvid3=${b3}`
-    return ''
-  } catch {
-    return ''
-  }
-}
-
-/** 兜底方案：直接解析 search.bilibili.com SSR 页面中的视频列表 */
-async function fetchBilibiliFromHtml(
-  label: string,
-  keyword: string,
-  limit: number,
-  cookie: string,
-): Promise<NewsArticle[]> {
-  const url = `https://search.bilibili.com/video?keyword=${encodeURIComponent(keyword)}&order=pubdate`
-  const res = await fetch(url, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      Referer: 'https://www.bilibili.com/',
-      ...(cookie ? { Cookie: cookie } : {}),
-    },
-    signal: AbortSignal.timeout(4500),
-  })
-  if (!res.ok) return []
-
-  const html = await res.text()
-  const matches = [
-    ...html.matchAll(
-      /bvid:"(BV1[0-9A-Za-z]{9})",title:"([^"]{2,160})"[\s\S]{0,700}?pubdate:(\d{9,11})/g,
-    ),
-  ]
-
-  const list: NewsArticle[] = []
-  const seen = new Set<string>()
-
-  for (const m of matches) {
-    const bvid = m[1]
-    if (seen.has(bvid)) continue
-    seen.add(bvid)
-
-    const rawTitle = m[2]
-      .replace(/\\u003C/gi, '<')
-      .replace(/\\u003E/gi, '>')
-      .replace(/\\u002F/gi, '/')
-      .replace(/\\"/g, '"')
-    const title = stripHtml(rawTitle)
-    if (!title || isNonFootballSport(title, '')) continue
-
-    const pubSec = Number(m[3])
-    const publishedAt =
-      Number.isFinite(pubSec) && pubSec > 0
-        ? new Date(Math.min(pubSec * 1000, Date.now())).toISOString()
-        : new Date().toISOString()
-    const summary = `来自${label}的哔哩哔哩热门足球视频，点击即可站内直接播放。`
-
-    list.push({
-      id: `bili_${bvid}`,
-      title,
-      summary,
-      body: [
-        summary,
-        `来源：${label}｜发布时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
-        '可在上方直接播放 B站视频，或点击下方按钮前往哔哩哔哩观看完整版与弹幕。',
-      ].join('\n\n'),
-      source: label,
-      region: 'domestic',
-      sourceUrl: `https://www.bilibili.com/video/${bvid}`,
-      mediaType: 'video',
-      videoUrl: `https://player.bilibili.com/player.html?bvid=${bvid}&high_quality=1&danmaku=0`,
-      publishedAt,
-      tag: inferTag(title),
-      relatedTeamIds: matchRelatedTeamIds(title),
-      _needsTranslate: false,
-    })
-
-    if (list.length >= limit) break
-  }
-
-  return list
-}
-
-/** 抓取哔哩哔哩（B站）足球博主最新视频（带 buvid3 票据 + SSR 页面自动降级） */
-async function fetchBilibiliCreatorVideos(
-  label: string,
-  keyword: string,
-  limit: number,
-  cookie: string,
-  preferHtml = false,
-): Promise<NewsArticle[]> {
-  if (preferHtml) {
-    return fetchBilibiliFromHtml(label, keyword, limit, cookie)
-  }
-
-  const url = `https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=${encodeURIComponent(keyword)}&order=pubdate&page=1&page_size=${limit + 2}`
-  const res = await fetch(url, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      Referer: 'https://www.bilibili.com/',
-      ...(cookie ? { Cookie: cookie } : {}),
-    },
-    signal: AbortSignal.timeout(4500),
-  })
-  if (!res.ok) {
-    return fetchBilibiliFromHtml(label, keyword, limit, cookie)
-  }
-
-  const data = (await res.json()) as {
-    code?: number
-    data?: {
-      result?: Array<{
-        bvid?: string
-        title?: string
-        author?: string
-        description?: string
-        pubdate?: number
-      }>
-    }
-  }
-
-  const items = data.data?.result ?? []
-  if (items.length === 0) {
-    return fetchBilibiliFromHtml(label, keyword, limit, cookie)
-  }
-
-  const list: NewsArticle[] = []
-
-  for (const item of items) {
-    const bvid = item.bvid?.trim()
-    const title = stripHtml(item.title || '')
-    if (!bvid || !title) continue
-    if (isNonFootballSport(title, item.description || '')) continue
-
-    const author = item.author?.trim() || ''
-    const publishedAt =
-      typeof item.pubdate === 'number' && item.pubdate > 0
-        ? new Date(Math.min(item.pubdate * 1000, Date.now())).toISOString()
-        : new Date().toISOString()
-    const summary =
-      stripHtml(item.description || '').slice(0, 140) ||
-      `${author ? `UP主：${author}｜` : ''}哔哩哔哩足球博主最新视频解读，点击即可站内播放。`
-
-    list.push({
-      id: `bili_${bvid}`,
-      title,
-      summary,
-      body: [
-        summary,
-        `来源：${label}${author ? `（UP主：${author}）` : ''}｜发布时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
-        '可在上方直接播放 B站视频，或点击下方按钮前往哔哩哔哩观看完整版与弹幕。',
-      ].join('\n\n'),
-      source: author ? `B站 · ${author}` : label,
-      region: 'domestic',
-      sourceUrl: `https://www.bilibili.com/video/${bvid}`,
-      mediaType: 'video',
-      videoUrl: `https://player.bilibili.com/player.html?bvid=${bvid}&high_quality=1&danmaku=0`,
-      publishedAt,
-      tag: inferTag(`${title} ${summary}`),
-      relatedTeamIds: matchRelatedTeamIds(`${title} ${summary}`),
-      _needsTranslate: false,
-    })
-
-    if (list.length >= limit) break
-  }
-
-  return list
-}
-
 /** 抓取新浪微博足球名记 / 博主热门动态（詹俊、天下足球、英国足球各种事、足球报等） */
 async function fetchWeiboPunditNews(
   sourceName: string,
@@ -878,17 +680,12 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
   const reqUrl = new URL(context.request.url)
   const force = reqUrl.searchParams.get('force') === '1'
 
-  const biliCookie = await fetchBilibiliVisitorCookie()
-
   const tasks = [
     fetchHupuNews(),
     fetchZhibo8News(),
     fetchSinaFootballNews(),
     ...WEIBO_PUNDIT_SOURCES.map((src) =>
       fetchWeiboPunditNews(src.name, src.query, src.limit),
-    ),
-    ...BILIBILI_CREATOR_SOURCES.map((src) =>
-      fetchBilibiliCreatorVideos(src.label, src.keyword, src.limit, biliCookie),
     ),
     ...SOCIAL_PUNDIT_SOURCES.map((src) =>
       fetchSocialPunditSource(src.name, src.actor, src.limit),
