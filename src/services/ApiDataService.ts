@@ -15,8 +15,24 @@ const LIVE_LEAGUES: League[] = [
   { id: 'ger.1', name: '德甲' },
   { id: 'fra.1', name: '法甲' },
   { id: 'uefa.champions', name: '欧冠' },
+  { id: 'uefa.europa', name: '欧联' },
+  { id: 'uefa.europa.conf', name: '欧协联' },
   { id: 'chn.1', name: '中超' },
+  { id: 'afc.champions', name: '亚冠' },
+  { id: 'fifa.world.u17', name: 'U17世界杯' },
+  { id: 'uefa.nations', name: '欧国联' },
   { id: 'intl', name: '国家队' },
+  { id: 'jpn.1', name: '日职联' },
+  { id: 'ksa.1', name: '沙特联' },
+  { id: 'ned.1', name: '荷甲' },
+  { id: 'por.1', name: '葡超' },
+  { id: 'tur.1', name: '土超' },
+  { id: 'eng.2', name: '英冠' },
+  { id: 'usa.1', name: '美职联' },
+  { id: 'fifa.worldq.afc', name: '亚预赛' },
+  { id: 'fifa.worldq.uefa', name: '欧预赛' },
+  { id: 'fifa.world', name: '世界杯' },
+  { id: 'afc.cup', name: '亚洲杯' },
 ]
 
 /** 检测响应是否为合法 JSON（本地 Vite dev 无 Pages Functions 时会返回 HTML，用于优雅回退） */
@@ -188,19 +204,28 @@ export class ApiDataService implements FootballDataService {
     return this.fallback.getArticleById(id)
   }
 
-  async getMatches(): Promise<Match[]> {
+  private readonly matchesByDateCache = new Map<string, Match[]>()
+
+  async getMatches(dateKey?: string): Promise<Match[]> {
+    const query = dateKey ? `?date=${encodeURIComponent(dateKey)}` : ''
     const data = await fetchApiJson<{
       matches: Match[]
       teams: Team[]
-    }>('/api/matches')
+    }>(`/api/matches${query}`)
 
     if (!data || !Array.isArray(data.matches)) {
+      if (dateKey && this.matchesByDateCache.has(dateKey)) {
+        return [...(this.matchesByDateCache.get(dateKey) ?? [])]
+      }
       if (this.matchesCache) return [...this.matchesCache]
       this.usingFallback = true
-      return this.fallback.getMatches()
+      return this.fallback.getMatches(dateKey)
     }
 
     this.usingFallback = false
+    if (dateKey) {
+      this.matchesByDateCache.set(dateKey, data.matches)
+    }
     this.matchesCache = data.matches
     if (Array.isArray(data.teams)) {
       this.mergeTeams(data.teams)

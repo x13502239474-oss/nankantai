@@ -1,4 +1,8 @@
-import { ESPN_LEAGUES, translateEspnTeamName } from './_espnNames'
+import {
+  ESPN_LEAGUES,
+  translateEspnTeamName,
+  translateStandingGroupName,
+} from './_espnNames'
 
 interface CfContext {
   request: Request
@@ -47,52 +51,69 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
 
   const data = (await upstream.json()) as {
     children?: Array<{
+      name?: string
       standings?: {
         entries?: EspnStandingEntry[]
       }
     }>
   }
 
-  const entries = data.children?.[0]?.standings?.entries ?? []
-  const teams: Array<{
-    id: string
-    name: string
-    shortName: string
-    leagueId: string
-  }> = []
+  const children = data.children ?? []
+  const teamMap = new Map<
+    string,
+    { id: string; name: string; shortName: string; leagueId: string }
+  >()
 
-  const rows = entries.map((entry, idx) => {
-    const teamId = `espn_${entry.team.id}`
-    teams.push({
-      id: teamId,
-      name: translateEspnTeamName(
-        entry.team.displayName,
-        entry.team.shortDisplayName,
-      ),
-      shortName: entry.team.abbreviation || entry.team.shortDisplayName || 'CLUB',
-      leagueId,
+  const parseEntries = (entries: EspnStandingEntry[]) => {
+    const rows = entries.map((entry, idx) => {
+      const teamId = `espn_${entry.team.id}`
+      if (!teamMap.has(teamId)) {
+        teamMap.set(teamId, {
+          id: teamId,
+          name: translateEspnTeamName(
+            entry.team.displayName,
+            entry.team.shortDisplayName,
+          ),
+          shortName:
+            entry.team.abbreviation || entry.team.shortDisplayName || 'CLUB',
+          leagueId,
+        })
+      }
+
+      const rank = getStat(entry, 'rank') || idx + 1
+      return {
+        rank,
+        teamId,
+        played: getStat(entry, 'gamesPlayed'),
+        won: getStat(entry, 'wins'),
+        drawn: getStat(entry, 'ties'),
+        lost: getStat(entry, 'losses'),
+        goalsFor: getStat(entry, 'pointsFor'),
+        goalsAgainst: getStat(entry, 'pointsAgainst'),
+        points: getStat(entry, 'points'),
+      }
     })
+    rows.sort((a, b) => a.rank - b.rank || b.points - a.points)
+    return rows
+  }
 
-    const rank = getStat(entry, 'rank') || idx + 1
-    return {
-      rank,
-      teamId,
-      played: getStat(entry, 'gamesPlayed'),
-      won: getStat(entry, 'wins'),
-      drawn: getStat(entry, 'ties'),
-      lost: getStat(entry, 'losses'),
-      goalsFor: getStat(entry, 'pointsFor'),
-      goalsAgainst: getStat(entry, 'pointsAgainst'),
-      points: getStat(entry, 'points'),
-    }
-  })
+  const groups = children
+    .map((child) => ({
+      name: translateStandingGroupName(child.name),
+      rows: parseEntries(child.standings?.entries ?? []),
+    }))
+    .filter((g) => g.rows.length > 0)
 
-  rows.sort((a, b) => a.rank - b.rank || b.points - a.points)
+  const primaryRows = groups[0]?.rows ?? []
 
   return Response.json(
     {
-      standing: { leagueId, rows },
-      teams,
+      standing: {
+        leagueId,
+        rows: primaryRows,
+        groups: groups.length > 1 ? groups : undefined,
+      },
+      teams: Array.from(teamMap.values()),
     },
     {
       headers: {

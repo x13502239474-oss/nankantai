@@ -19,8 +19,8 @@ export interface FootballDataService {
   getArticles(forceRefresh?: boolean): Promise<Article[]>
   /** 根据 ID 获取单篇资讯详情 */
   getArticleById(id: string): Promise<Article | null>
-  /** 获取全部赛程与比分列表 */
-  getMatches(): Promise<Match[]>
+  /** 获取赛程与比分列表（可选传入北京时间日期 YYYY-MM-DD） */
+  getMatches(dateKey?: string): Promise<Match[]>
   /** 根据 ID 获取单场比赛详情 */
   getMatchById(id: string): Promise<Match | null>
   /** 获取积分榜（不传 leagueId 则返回全部联赛积分榜） */

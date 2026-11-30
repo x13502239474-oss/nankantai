@@ -193,3 +193,109 @@
   color: var(--color-live);
   font-weight: 600;
 }
+
+/* 搜索栏与北京时间徽标 */
+.match-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.match-search-input {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+}
+
+.bj-tz-badge {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-brand-soft);
+  color: var(--color-brand);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* 单行横滑联赛筛选条 */
+.league-filter--scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.league-filter--scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.league-filter--scroll .filter-chip {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.filter-chip--muted {
+  opacity: 0.62;
+}
+
+.league-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 4px 8px;
+}
+
+.league-group-head .league-group-title {
+  margin: 0;
+}
+
+.league-group-count {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+/* 带明确北京时间顶栏的比赛卡片 */
+.match-card--with-time {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 12px;
+}
+
+.match-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.match-bj-time {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.match-card-body {
+  display: grid;
+  grid-template-columns: 1fr 76px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.match-vs {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}

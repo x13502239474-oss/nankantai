@@ -100,3 +100,16 @@
   font-weight: 800;
   color: var(--color-text);
 }
+
+.standings-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.standings-group-title {
+  margin: 0 0 8px 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}

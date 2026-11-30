@@ -167,8 +167,16 @@ export interface StandingRow {
   points: number
 }
 
+/** 单个联赛的分组积分榜（如欧国联 A1 组、亚冠东亚区、U17 世界杯 A 组） */
+export interface StandingGroup {
+  name: string
+  rows: StandingRow[]
+}
+
 /** 单个联赛的完整积分榜 */
 export interface LeagueStandings {
   leagueId: string
   rows: StandingRow[]
+  /** 多分组赛事（欧国联/亚冠/U17世界杯/美职联等）按组展示 */
+  groups?: StandingGroup[]
 }

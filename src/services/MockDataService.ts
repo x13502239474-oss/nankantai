@@ -37,7 +37,7 @@ export class MockDataService implements FootballDataService {
     return this.articles.find((item) => item.id === id) ?? null
   }
 
-  async getMatches(): Promise<Match[]> {
+  async getMatches(_dateKey?: string): Promise<Match[]> {
     return [...this.matches]
   }
 

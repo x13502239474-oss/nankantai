@@ -3,10 +3,15 @@ import { useNavigate } from 'react-router-dom'
 import { StateMessage } from '../components/StateMessage'
 import { TeamBadge } from '../components/TeamBadge'
 import { footballDataService } from '../services'
-import type { League, LeagueStandings, Team } from '../types/football'
+import type {
+  League,
+  LeagueStandings,
+  StandingRow,
+  Team,
+} from '../types/football'
 import './StandingsPage.css'
 
-/** 积分榜页：支持切换联赛，按积分倒序展示完整排名 */
+/** 积分榜页：支持 20+ 联赛与多分组赛事（欧国联/亚冠/U17世界杯等）按积分展示 */
 export function StandingsPage() {
   const navigate = useNavigate()
   const [leagues, setLeagues] = useState<League[]>([])
@@ -71,11 +76,25 @@ export function StandingsPage() {
     [teams],
   )
 
-  const currentRows = useMemo(() => {
+  const displayGroups = useMemo(() => {
     if (!standing) return []
-    return [...standing.rows].sort(
-      (a, b) => b.points - a.points || a.rank - b.rank,
-    )
+    if (standing.groups && standing.groups.length > 0) {
+      return standing.groups.map((g) => ({
+        name: g.name,
+        rows: [...g.rows].sort(
+          (a, b) => a.rank - b.rank || b.points - a.points,
+        ),
+      }))
+    }
+    if (standing.rows.length === 0) return []
+    return [
+      {
+        name: '',
+        rows: [...standing.rows].sort(
+          (a, b) => a.rank - b.rank || b.points - a.points,
+        ),
+      },
+    ]
   }, [standing])
 
   const handleBack = () => {
@@ -85,6 +104,57 @@ export function StandingsPage() {
       navigate('/matches')
     }
   }
+
+  const renderTable = (rows: StandingRow[]) => (
+    <div className="standings-card">
+      <table className="standings-table">
+        <thead>
+          <tr>
+            <th className="standings-col-rank">排名</th>
+            <th className="standings-col-team">球队</th>
+            <th>赛</th>
+            <th>胜</th>
+            <th>平</th>
+            <th>负</th>
+            <th>进</th>
+            <th>失</th>
+            <th className="standings-col-points">积分</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const teamName = teamMap.get(row.teamId)?.name ?? row.teamId
+            return (
+              <tr key={row.teamId}>
+                <td
+                  className={`standings-col-rank${row.rank <= 4 ? ' top-zone' : ''}`}
+                >
+                  {row.rank}
+                </td>
+                <td className="standings-col-team">
+                  <div className="standings-team-cell">
+                    <TeamBadge
+                      teamId={row.teamId}
+                      teamName={teamName}
+                      size="sm"
+                    />
+                    <span className="standings-team-name">{teamName}</span>
+                  </div>
+                </td>
+                <td>{row.played}</td>
+                <td>{row.won}</td>
+                <td>{row.drawn}</td>
+                <td>{row.lost}</td>
+                <td>{row.goalsFor}</td>
+                <td>{row.goalsAgainst}</td>
+                <td className="standings-col-points">{row.points}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
 
   return (
     <section>
@@ -141,60 +211,20 @@ export function StandingsPage() {
           />
         )}
 
-        {!loading && !error && currentRows.length === 0 && (
+        {!loading && !error && displayGroups.length === 0 && (
           <StateMessage type="empty" title="暂无积分榜数据" />
         )}
 
-        {!loading && !error && currentRows.length > 0 && (
-          <div className="standings-card">
-            <table className="standings-table">
-              <thead>
-                <tr>
-                  <th className="standings-col-rank">排名</th>
-                  <th className="standings-col-team">球队</th>
-                  <th>赛</th>
-                  <th>胜</th>
-                  <th>平</th>
-                  <th>负</th>
-                  <th>进</th>
-                  <th>失</th>
-                  <th className="standings-col-points">积分</th>
-                </tr>
-              </thead>
-              <tbody>
-                {currentRows.map((row) => {
-                  const teamName = teamMap.get(row.teamId)?.name ?? row.teamId
-                  return (
-                    <tr key={row.teamId}>
-                      <td
-                        className={`standings-col-rank${row.rank <= 4 ? ' top-zone' : ''}`}
-                      >
-                        {row.rank}
-                      </td>
-                      <td className="standings-col-team">
-                        <div className="standings-team-cell">
-                          <TeamBadge
-                            teamId={row.teamId}
-                            teamName={teamName}
-                            size="sm"
-                          />
-                          <span className="standings-team-name">
-                            {teamName}
-                          </span>
-                        </div>
-                      </td>
-                      <td>{row.played}</td>
-                      <td>{row.won}</td>
-                      <td>{row.drawn}</td>
-                      <td>{row.lost}</td>
-                      <td>{row.goalsFor}</td>
-                      <td>{row.goalsAgainst}</td>
-                      <td className="standings-col-points">{row.points}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+        {!loading && !error && displayGroups.length > 0 && (
+          <div className="standings-groups">
+            {displayGroups.map((group, idx) => (
+              <div key={group.name || idx} className="standings-group-block">
+                {group.name && (
+                  <h2 className="standings-group-title">{group.name}</h2>
+                )}
+                {renderTable(group.rows)}
+              </div>
+            ))}
           </div>
         )}
       </div>
