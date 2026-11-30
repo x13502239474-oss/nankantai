@@ -123,11 +123,11 @@ export function MatchDetailPage() {
     setLoading(true)
     setError(null)
     try {
-      const [foundMatch, leagues, teams] = await Promise.all([
+      const [foundMatch, leagues] = await Promise.all([
         footballDataService.getMatchById(id),
         footballDataService.getLeagues(),
-        footballDataService.getTeams(),
       ])
+      const teams = await footballDataService.getTeams()
       const lMap = new Map(leagues.map((l) => [l.id, l]))
       const tMap = new Map(teams.map((t) => [t.id, t]))
       setMatch(foundMatch)
@@ -277,7 +277,7 @@ export function MatchDetailPage() {
             type="empty"
             title="未找到该场比赛"
             description="比赛信息不存在或链接有误"
-            actionLabel="返回比分列表"
+            actionLabel="返回比赛列表"
             onAction={() => navigate('/matches')}
           />
         )}

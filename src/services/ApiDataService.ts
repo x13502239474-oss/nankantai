@@ -62,7 +62,7 @@ const DOMESTIC_LEAGUE_IDS = new Set([
   'chn.1',
 ])
 
-const ARTICLES_CACHE_KEY = 'nankantai:articles_cache_v3'
+const ARTICLES_CACHE_KEY = 'nankantai:articles_cache_v4'
 const ARTICLES_CACHE_TTL_MS = 30 * 60 * 1000 // 30 分钟自动刷新周期
 
 function readPersistedArticles(): { articles: Article[]; cachedAt: number } | null {

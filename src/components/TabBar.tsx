@@ -54,7 +54,7 @@ export function TabBar() {
             <path d="m17.5 19.2-3.6-6.4" />
             <path d="m6.5 19.2 3.6-6.4" />
           </svg>
-          <span>比分</span>
+          <span>比赛</span>
         </NavLink>
 
         <NavLink

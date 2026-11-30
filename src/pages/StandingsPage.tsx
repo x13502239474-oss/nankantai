@@ -43,10 +43,8 @@ export function StandingsPage() {
     setLoading(true)
     setError(null)
     try {
-      const [standingList, teamList] = await Promise.all([
-        footballDataService.getStandings(leagueId),
-        footballDataService.getTeams(),
-      ])
+      const standingList = await footballDataService.getStandings(leagueId)
+      const teamList = await footballDataService.getTeams()
       const found =
         standingList.find((s) => s.leagueId === leagueId) ??
         standingList[0] ??
@@ -163,7 +161,7 @@ export function StandingsPage() {
           type="button"
           className="back-btn"
           onClick={handleBack}
-          aria-label="返回比分页"
+          aria-label="返回比赛页"
         >
           <svg
             className="back-icon"

@@ -41,6 +41,14 @@ const RSS_ARTICLE_SOURCES = [
   { name: 'World Soccer', url: 'https://www.worldsoccer.com/feed', limit: 4 },
 ] as const
 
+const SOCIAL_PUNDIT_SOURCES = [
+  { name: 'X · 罗马诺', actor: 'fabrizioromano.yopro20.com', limit: 4 },
+  { name: 'X · 奥恩斯坦', actor: 'david-ornstein.bsky.social', limit: 3 },
+  { name: 'X · OptaJoe', actor: 'optajoe.com', limit: 3 },
+  { name: 'X · The Athletic', actor: 'theathleticfc.bsky.social', limit: 3 },
+  { name: 'X · Ben Jacobs', actor: 'jacobsben.bsky.social', limit: 3 },
+] as const
+
 const YOUTUBE_VIDEO_SOURCES = [
   {
     name: 'Sky Sports 视频',
@@ -450,6 +458,144 @@ async function fetchYouTubeVideoSource(
     .filter((item): item is NewsArticle => item !== null)
 }
 
+/** 抓取新浪足球（国际 + 国内）纯足球中文新闻 */
+async function fetchSinaFootballNews(): Promise<NewsArticle[]> {
+  const urls = [
+    'https://sports.sina.com.cn/global/',
+    'https://sports.sina.com.cn/china/',
+  ]
+  const results = await Promise.allSettled(
+    urls.map(async (u) => {
+      const res = await fetch(u, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+        signal: AbortSignal.timeout(4500),
+      })
+      return res.ok ? res.text() : ''
+    }),
+  )
+
+  const seen = new Set<string>()
+  const list: NewsArticle[] = []
+  const nowMs = Date.now()
+
+  for (const r of results) {
+    if (r.status !== 'fulfilled' || !r.value) continue
+    const matches = [
+      ...r.value.matchAll(
+        /<a[^>]+href="(https?:\/\/sports\.sina\.com\.cn\/(?:g|china)\/[^"]+\.shtml)"[^>]*>([^<]{10,60})<\/a>/g,
+      ),
+    ]
+    for (const m of matches) {
+      const fullUrl = m[1]
+      const title = decodeXmlEntities(m[2]).trim()
+      if (
+        !title ||
+        seen.has(title) ||
+        /双色球|彩票|大乐透|足彩|竞彩|胜负彩/.test(title)
+      ) {
+        continue
+      }
+      seen.add(title)
+      const publishedAt = new Date(
+        nowMs - list.length * 300000 - 120000,
+      ).toISOString()
+      const summary = `来自新浪足球的中文足球报道，点击下方可直达原页面阅读全文。`
+      list.push({
+        id: hashId('sina', fullUrl),
+        title,
+        summary,
+        body: [
+          title,
+          summary,
+          `来源：新浪足球｜同步时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
+        ].join('\n\n'),
+        source: '新浪足球',
+        region: 'domestic',
+        sourceUrl: fullUrl,
+        mediaType: 'article',
+        publishedAt,
+        tag: inferTag(title),
+        relatedTeamIds: matchRelatedTeamIds(title),
+        _needsTranslate: false,
+      })
+      if (list.length >= 10) return list
+    }
+  }
+  return list
+}
+
+/** 抓取 X 平台足球名记 / 球探 / 数据大V 实时动态（自动翻译为简体中文） */
+async function fetchSocialPunditSource(
+  sourceName: string,
+  actor: string,
+  limit: number,
+): Promise<NewsArticle[]> {
+  const res = await fetch(
+    `https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(actor)}&limit=${limit + 3}`,
+    {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nankantai/1.0)' },
+      signal: AbortSignal.timeout(4500),
+    },
+  )
+  if (!res.ok) return []
+
+  const data = (await res.json()) as {
+    feed?: Array<{
+      post?: {
+        uri?: string
+        record?: {
+          text?: string
+          createdAt?: string
+        }
+      }
+    }>
+  }
+
+  const list: NewsArticle[] = []
+  const sevenDaysAgo = Date.now() - 10 * 24 * 60 * 60 * 1000
+
+  for (const item of data.feed ?? []) {
+    const rawText = (item.post?.record?.text || '')
+      .replace(/https?:\/\/\S+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (rawText.length < 28) continue
+    if (isAmericanFootball(rawText, '')) continue
+
+    const createdAt = item.post?.record?.createdAt
+    const parsedMs = createdAt ? new Date(createdAt).getTime() : Date.now()
+    if (Number.isNaN(parsedMs) || parsedMs < sevenDaysAgo) continue
+
+    const rkey = item.post?.uri?.split('/').pop() || ''
+    const postUrl = rkey
+      ? `https://bsky.app/profile/${actor}/post/${rkey}`
+      : `https://bsky.app/profile/${actor}`
+
+    const title = rawText.slice(0, 120)
+    const summary = rawText.slice(0, 220)
+    const publishedAt = new Date(Math.min(parsedMs, Date.now())).toISOString()
+
+    list.push({
+      id: hashId('social', item.post?.uri || title),
+      title,
+      summary,
+      body: summary,
+      source: sourceName,
+      region: 'international',
+      sourceUrl: postUrl,
+      mediaType: 'article',
+      publishedAt,
+      tag: inferTag(rawText),
+      relatedTeamIds: matchRelatedTeamIds(rawText),
+      _needsTranslate: true,
+    })
+
+    if (list.length >= limit) break
+  }
+
+  return list
+}
+
 export async function onRequestGet(context: CfContext): Promise<Response> {
   const reqUrl = new URL(context.request.url)
   const force = reqUrl.searchParams.get('force') === '1'
@@ -457,6 +603,10 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
   const tasks = [
     fetchHupuNews(),
     fetchZhibo8News(),
+    fetchSinaFootballNews(),
+    ...SOCIAL_PUNDIT_SOURCES.map((src) =>
+      fetchSocialPunditSource(src.name, src.actor, src.limit),
+    ),
     ...RSS_ARTICLE_SOURCES.map((src) =>
       fetchRssArticleSource(src.name, src.url, src.limit),
     ),

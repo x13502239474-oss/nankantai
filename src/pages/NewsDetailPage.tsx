@@ -190,8 +190,10 @@ export function NewsDetailPage() {
                 (() => {
                   const isForeignArticle =
                     article.mediaType !== 'video' &&
+                    article.region !== 'domestic' &&
                     article.source !== '虎扑足球' &&
                     article.source !== '直播吧' &&
+                    article.source !== '新浪足球' &&
                     article.source !== '示例数据'
 
                   if (isForeignArticle) {

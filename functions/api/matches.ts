@@ -289,13 +289,49 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
   const matches = Array.from(matchMap.values()).sort(
     (a, b) => new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime(),
   )
+  const teams = Array.from(teamMap.values())
+
+  // 兜底自动翻译：防止任何冷门/U系列球队显示英文原名
+  const untranslated = teams.filter((t) => !/[\u4e00-\u9fa5]/.test(t.name))
+  if (untranslated.length > 0) {
+    try {
+      const joined = untranslated.map((t, i) => `@@${i}@@ ${t.name}`).join('\n')
+      const res = await fetch(
+        'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+          },
+          body: `q=${encodeURIComponent(joined)}`,
+          signal: AbortSignal.timeout(3500),
+        },
+      )
+      if (res.ok) {
+        const trData = (await res.json()) as [Array<[string, string]>]
+        const full = (trData[0] ?? []).map((seg) => seg[0] ?? '').join('')
+        for (const line of full.split('\n')) {
+          const m = line.match(/^\s*@@\s*(\d+)\s*@@\s*(.*)$/)
+          if (!m) continue
+          const idx = Number(m[1])
+          const zh = m[2].replace(/@@\s*\d+\s*@@/g, '').trim()
+          if (idx >= 0 && idx < untranslated.length && zh) {
+            untranslated[idx].name = zh
+          }
+        }
+      }
+    } catch {
+      // 忽略兜底翻译超时
+    }
+  }
 
   return Response.json(
     {
       date: targetBeijingDate,
       leagues: ESPN_LEAGUES.map(({ id, name }) => ({ id, name })),
       matches,
-      teams: Array.from(teamMap.values()),
+      teams,
     },
     {
       headers: {

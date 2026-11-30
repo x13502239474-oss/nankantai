@@ -144,11 +144,12 @@ export function MatchesPage() {
           setMatches(Array.from(dedup.values()))
           setTeams(teamList)
         } else {
-          const [leagueList, matchList, teamList] = await Promise.all([
+          const [leagueList, matchList] = await Promise.all([
             footballDataService.getLeagues(),
             footballDataService.getMatches(dateKey),
-            footballDataService.getTeams(),
           ])
+          // 必须在 getMatches 合并完当日所有赛事球队（含 U17/日职/荷甲等）后再读取 getTeams，避免出现 espn_xxx 乱码
+          const teamList = await footballDataService.getTeams()
           setLeagues(leagueList)
           setMatches(matchList)
           setTeams(teamList)
@@ -293,7 +294,7 @@ export function MatchesPage() {
   return (
     <section>
       <header className="page-header">
-        <h1 className="page-title">比分</h1>
+        <h1 className="page-title">比赛</h1>
         <div className="matches-header-actions">
           <div className="segment-control" role="tablist" aria-label="赛程范围">
             <button
