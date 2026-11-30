@@ -53,8 +53,13 @@
   background-color: var(--color-surface-muted);
 }
 
-.news-tabs--five {
-  grid-template-columns: repeat(5, 1fr);
+.news-tabs--six {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.news-tabs--six .news-tab-btn {
+  padding: 0 2px;
+  font-size: 12px;
 }
 
 .news-tab-btn {

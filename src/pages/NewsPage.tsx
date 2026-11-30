@@ -7,12 +7,22 @@ import type { Article, ArticleRegion } from '../types/football'
 import { formatRelativeTime } from '../utils/time'
 import './NewsPage.css'
 
-type FeedTab = 'all' | 'international' | 'domestic' | 'following' | 'video'
+type FeedTab = 'all' | 'hot' | 'international' | 'domestic' | 'following' | 'video'
 
-const DOMESTIC_SOURCES = new Set(['虎扑足球', '直播吧'])
+const DOMESTIC_SOURCES = new Set(['虎扑足球', '直播吧', '新浪足球'])
 const TAB_STORAGE_KEY = 'nankantai:news_tab'
 const AUTO_REFRESH_MS = 30 * 60 * 1000
 const PULL_THRESHOLD = 64
+
+/** 热门推荐关键词：豪门球队、顶级球星与焦点大战（对标虎扑热门） */
+const HOT_NEWS_REGEX =
+  /阿森纳|枪手|曼城|利物浦|红军|曼联|红魔|切尔西|蓝军|热刺|皇马|皇家马德里|巴萨|巴塞罗那|马竞|国米|国际米兰|AC米兰|米兰|尤文|拜仁|多特|勒沃库森|巴黎|大巴黎|梅西|C罗|罗纳尔多|姆巴佩|哈兰德|贝林厄姆|维尼修斯|亚马尔|萨拉赫|凯恩|德布劳内|罗德里|萨卡|帕尔默|劳塔罗|莱万|佩德里|维尔茨|穆西亚拉|孙兴慜|武磊|国足|中国男足|中国U17|上海海港|上海申花|北京国安|山东泰山|欧冠|世界杯|国家德比|曼市德比|北伦敦德比|绝杀|官宣|Here we go/i
+
+function isHotArticle(article: Article): boolean {
+  if (article.mediaType === 'video') return false
+  if (article.relatedTeamIds.length > 0) return true
+  return HOT_NEWS_REGEX.test(`${article.title} ${article.summary}`)
+}
 
 function getArticleRegion(article: Article): ArticleRegion {
   if (article.region) return article.region
@@ -24,6 +34,7 @@ function readInitialTab(): FeedTab {
     const saved = window.sessionStorage.getItem(TAB_STORAGE_KEY)
     if (
       saved === 'all' ||
+      saved === 'hot' ||
       saved === 'international' ||
       saved === 'domestic' ||
       saved === 'following' ||
@@ -131,6 +142,9 @@ export function NewsPage() {
     if (activeTab === 'all') {
       return articles.filter((a) => a.mediaType !== 'video')
     }
+    if (activeTab === 'hot') {
+      return articles.filter((a) => isHotArticle(a))
+    }
     if (activeTab === 'international') {
       return articles.filter(
         (a) => a.mediaType !== 'video' && getArticleRegion(a) === 'international',
@@ -193,7 +207,7 @@ export function NewsPage() {
           </button>
         </div>
 
-        <div className="news-tabs news-tabs--five" role="tablist" aria-label="资讯板块">
+        <div className="news-tabs news-tabs--six" role="tablist" aria-label="资讯板块">
           <button
             type="button"
             role="tab"
@@ -202,6 +216,15 @@ export function NewsPage() {
             onClick={() => handleSelectTab('all')}
           >
             全部
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'hot'}
+            className={`news-tab-btn${activeTab === 'hot' ? ' active' : ''}`}
+            onClick={() => handleSelectTab('hot')}
+          >
+            热门
           </button>
           <button
             type="button"

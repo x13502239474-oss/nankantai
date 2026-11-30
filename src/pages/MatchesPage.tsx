@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { StateMessage } from '../components/StateMessage'
 import { TeamBadge } from '../components/TeamBadge'
@@ -8,7 +8,6 @@ import type { League, Match, Team } from '../types/football'
 import {
   formatDateTabLabel,
   formatKickoffTime,
-  getDateKey,
   getTodayDateKey,
 } from '../utils/time'
 import './MatchesPage.css'
@@ -71,7 +70,7 @@ const HOT_NATIONAL_PREFIXES = [
   '韩国',
 ]
 
-/** 热门板块直接入选的重点俱乐部大赛 */
+/** 热门板块直接入选的重点大赛 */
 const HOT_LEAGUE_IDS = new Set([
   'uefa.champions',
   'chn.1',
@@ -83,89 +82,205 @@ const HOT_LEAGUE_IDS = new Set([
 function isHotTeamName(name: string): boolean {
   if (!name) return false
   if (HOT_CLUB_NAMES.has(name)) return true
-  // 去掉 U17 / U20 / U23 后缀匹配国家队豪门及中国队
   const base = name.replace(/U\d{2}$/i, '').trim()
   return HOT_NATIONAL_PREFIXES.some(
     (prefix) => base === prefix || name.startsWith(prefix),
   )
 }
 
-/** 生成以北京今天为中心的连续 7 天日期键（前 3 天 ~ 后 3 天） */
-function buildSevenDateKeys(todayKey: string): string[] {
-  const [y, m, d] = todayKey.split('-').map(Number)
-  const base = Date.UTC(y, m - 1, d)
+function addDays(dateKey: string, offsetDays: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d + offsetDays))
   const pad = (n: number) => String(n).padStart(2, '0')
-  const keys: string[] = []
-  for (let offset = -3; offset <= 3; offset += 1) {
-    const dt = new Date(base + offset * 24 * 60 * 60 * 1000)
-    keys.push(
-      `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`,
-    )
-  }
-  return keys
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`
 }
 
-/** 赛程与比分页：热门（支持近7天豪门+国足汇总）/ 全部 / 关注 + 北京时间标注 + 快捷搜索 */
+function buildDateRange(anchorKey: string, startOffset: number, endOffset: number): string[] {
+  const list: string[] = []
+  for (let i = startOffset; i <= endOffset; i += 1) {
+    list.push(addDays(anchorKey, i))
+  }
+  return list
+}
+
+const PULL_PAST_THRESHOLD = 58
+
+/**
+ * 比赛页（对标虎扑）：
+ * - 默认定位「今天」并顺滑连续展示「今天 + 未来一周」比赛
+ * - 顶部下拉或点“查看昨天及更早比赛”即可往上展开过去一周赛程
+ * - 底部支持继续追加更远未来赛程，顶部日期条灵活支持前后多天与任意日历选日
+ */
 export function MatchesPage() {
   const navigate = useNavigate()
   const { followedTeamIds } = useFollowedTeams()
   const todayKey = useMemo(() => getTodayDateKey(), [])
-  const dateKeys = useMemo(() => buildSevenDateKeys(todayKey), [todayKey])
 
   const [leagues, setLeagues] = useState<League[]>([])
   const [teams, setTeams] = useState<Team[]>([])
-  const [matches, setMatches] = useState<Match[]>([])
-  /** 'week' 表示近 7 天热门汇总，否则为具体北京时间日期 YYYY-MM-DD */
-  const [selectedDate, setSelectedDate] = useState<string>(todayKey)
+  const [matchesByDate, setMatchesByDate] = useState<Record<string, Match[]>>({})
+  /** 已加载到时间流里的连续日期范围（相对 anchorDate，默认 0..6 即今天+未来一周） */
+  const [anchorDate, setAnchorDate] = useState<string>(todayKey)
+  const [pastLoadedDays, setPastLoadedDays] = useState<number>(0)
+  const [futureLoadedDays, setFutureLoadedDays] = useState<number>(6)
+  const [activeDate, setActiveDate] = useState<string>(todayKey)
+
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>('all')
   const [scope, setScope] = useState<MatchScope>('hot')
   const [searchText, setSearchText] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loadingInitial, setLoadingInitial] = useState(true)
+  const [loadingPast, setLoadingPast] = useState(false)
+  const [loadingFuture, setLoadingFuture] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const loadData = useCallback(
-    async (dateKey: string) => {
-      setLoading(true)
-      setError(null)
-      try {
-        if (dateKey === 'week') {
-          const [leagueList, ...weekResults] = await Promise.all([
-            footballDataService.getLeagues(),
-            ...dateKeys.map((dk) => footballDataService.getMatches(dk)),
-          ])
-          const teamList = await footballDataService.getTeams()
-          const dedup = new Map<string, Match>()
-          for (const dayMatches of weekResults) {
-            for (const m of dayMatches) {
-              if (!dedup.has(m.id)) dedup.set(m.id, m)
-            }
-          }
-          setLeagues(leagueList)
-          setMatches(Array.from(dedup.values()))
-          setTeams(teamList)
-        } else {
-          const [leagueList, matchList] = await Promise.all([
-            footballDataService.getLeagues(),
-            footballDataService.getMatches(dateKey),
-          ])
-          // 必须在 getMatches 合并完当日所有赛事球队（含 U17/日职/荷甲等）后再读取 getTeams，避免出现 espn_xxx 乱码
-          const teamList = await footballDataService.getTeams()
-          setLeagues(leagueList)
-          setMatches(matchList)
-          setTeams(teamList)
-        }
-      } catch {
-        setError('赛程加载失败，请稍后重试')
-      } finally {
-        setLoading(false)
-      }
-    },
-    [dateKeys],
+  // 顶部下拉加载过往赛程的手势状态
+  const touchStartYRef = useRef<number | null>(null)
+  const [pullPastPx, setPullPastPx] = useState(0)
+  const dateStripRef = useRef<HTMLDivElement | null>(null)
+  const loadedDatesRef = useRef<Set<string>>(new Set())
+
+  /** 灵活日期条：以 anchorDate 为中心前后各 7 天（共 15 天） */
+  const stripDateKeys = useMemo(
+    () => buildDateRange(anchorDate, -7, 7),
+    [anchorDate],
   )
 
+  /** 当前时间流里展示的连续日期（从最老到最新） */
+  const visibleDateKeys = useMemo(
+    () => buildDateRange(anchorDate, -pastLoadedDays, futureLoadedDays),
+    [anchorDate, pastLoadedDays, futureLoadedDays],
+  )
+
+  const fetchDatesBatch = useCallback(async (datesToLoad: string[]) => {
+    const missing = datesToLoad.filter((dk) => !loadedDatesRef.current.has(dk))
+    if (missing.length === 0) return
+
+    const [leagueList, ...dayResults] = await Promise.all([
+      footballDataService.getLeagues(),
+      ...missing.map((dk) => footballDataService.getMatches(dk)),
+    ])
+    // 必须等赛程合并完球队后再读 getTeams，避免 U17/外联球队显示 espn_xxx
+    const teamList = await footballDataService.getTeams()
+
+    missing.forEach((dk) => loadedDatesRef.current.add(dk))
+    setLeagues(leagueList)
+    setTeams(teamList)
+    setMatchesByDate((prev) => {
+      const next = { ...prev }
+      missing.forEach((dk, idx) => {
+        next[dk] = dayResults[idx] ?? []
+      })
+      return next
+    })
+  }, [])
+
+  // 首次进入：优先加载「今天 + 未来 6 天」（今天及未来一周）
   useEffect(() => {
-    void loadData(selectedDate)
-  }, [selectedDate, loadData])
+    let cancelled = false
+    const init = async () => {
+      setLoadingInitial(true)
+      setError(null)
+      try {
+        const initialDates = buildDateRange(anchorDate, 0, 6)
+        await fetchDatesBatch(initialDates)
+      } catch {
+        if (!cancelled) setError('赛程加载失败，请稍后重试')
+      } finally {
+        if (!cancelled) setLoadingInitial(false)
+      }
+    }
+    void init()
+    return () => {
+      cancelled = true
+    }
+  }, [anchorDate, fetchDatesBatch])
+
+  // 初次渲染把顶部日期条的「当前选中日」滚到居中位置
+  useEffect(() => {
+    const container = dateStripRef.current
+    if (!container) return
+    const activeEl = container.querySelector('.date-pill.active') as HTMLElement | null
+    if (activeEl) {
+      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    }
+  }, [activeDate, anchorDate])
+
+  /** 往上拉 / 点击加载过去 7 天（昨天及更早比赛） */
+  const handleLoadPastWeek = useCallback(async () => {
+    if (loadingPast) return
+    setLoadingPast(true)
+    try {
+      const nextPast = pastLoadedDays + 7
+      const datesToFetch = buildDateRange(anchorDate, -nextPast, -(pastLoadedDays + 1))
+      await fetchDatesBatch(datesToFetch)
+      setPastLoadedDays(nextPast)
+    } finally {
+      setLoadingPast(false)
+    }
+  }, [anchorDate, pastLoadedDays, loadingPast, fetchDatesBatch])
+
+  /** 往下滑 / 点击继续加载未来 7 天 */
+  const handleLoadMoreFuture = useCallback(async () => {
+    if (loadingFuture) return
+    setLoadingFuture(true)
+    try {
+      const nextFuture = futureLoadedDays + 7
+      const datesToFetch = buildDateRange(anchorDate, futureLoadedDays + 1, nextFuture)
+      await fetchDatesBatch(datesToFetch)
+      setFutureLoadedDays(nextFuture)
+    } finally {
+      setLoadingFuture(false)
+    }
+  }, [anchorDate, futureLoadedDays, loadingFuture, fetchDatesBatch])
+
+  /** 点击日期条某一天或日历选择任意日期 */
+  const handleJumpToDate = async (targetDate: string) => {
+    setActiveDate(targetDate)
+    // 如果目标日期已在当前已加载范围内，直接平滑滚动到对应日期分组
+    if (visibleDateKeys.includes(targetDate)) {
+      const el = document.getElementById(`match-day-${targetDate}`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        return
+      }
+    }
+    // 否则以目标日期为新起点加载该天及后续 6 天
+    setAnchorDate(targetDate)
+    setPastLoadedDays(0)
+    setFutureLoadedDays(6)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  // 顶部下拉手势：在页面顶部下拉即可加载「昨天及过去一周」比赛（参考虎扑）
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (window.scrollY <= 4 && !loadingPast) {
+      touchStartYRef.current = e.touches[0]?.clientY ?? null
+    } else {
+      touchStartYRef.current = null
+    }
+  }
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null || loadingPast) return
+    const curY = e.touches[0]?.clientY ?? touchStartYRef.current
+    const delta = curY - touchStartYRef.current
+    if (delta > 0 && window.scrollY <= 4) {
+      setPullPastPx(Math.min(84, Math.round(delta * 0.45)))
+    } else {
+      setPullPastPx(0)
+    }
+  }
+
+  const handleTouchEnd = () => {
+    if (touchStartYRef.current === null) return
+    touchStartYRef.current = null
+    if (pullPastPx >= PULL_PAST_THRESHOLD && !loadingPast) {
+      setPullPastPx(0)
+      void handleLoadPastWeek()
+    } else {
+      setPullPastPx(0)
+    }
+  }
 
   const teamMap = useMemo(
     () => new Map(teams.map((t) => [t.id, t])),
@@ -187,112 +302,104 @@ export function MatchesPage() {
     [teamMap],
   )
 
+  const allLoadedMatches = useMemo(() => {
+    const list: Match[] = []
+    for (const dk of visibleDateKeys) {
+      const dayItems = matchesByDate[dk] ?? []
+      list.push(...dayItems)
+    }
+    return list
+  }, [visibleDateKeys, matchesByDate])
+
   const matchCountByLeague = useMemo(() => {
     const map = new Map<string, number>()
-    for (const m of matches) {
+    for (const m of allLoadedMatches) {
       map.set(m.leagueId, (map.get(m.leagueId) ?? 0) + 1)
     }
     return map
-  }, [matches])
+  }, [allLoadedMatches])
 
-  const filteredMatches = useMemo(() => {
+  const daySections = useMemo(() => {
     const followedSet = new Set(followedTeamIds)
     const keyword = searchText.trim().toLowerCase()
 
-    return matches.filter((m) => {
-      const hName = (teamMap.get(m.homeTeamId)?.name ?? '').toLowerCase()
-      const aName = (teamMap.get(m.awayTeamId)?.name ?? '').toLowerCase()
-      const lName = (leagueMap.get(m.leagueId) ?? '').toLowerCase()
+    return visibleDateKeys
+      .map((dk) => {
+        const rawItems = matchesByDate[dk] ?? []
+        const filtered = rawItems.filter((m) => {
+          const hName = (teamMap.get(m.homeTeamId)?.name ?? '').toLowerCase()
+          const aName = (teamMap.get(m.awayTeamId)?.name ?? '').toLowerCase()
+          const lName = (leagueMap.get(m.leagueId) ?? '').toLowerCase()
 
-      if (keyword) {
-        return (
-          hName.includes(keyword) ||
-          aName.includes(keyword) ||
-          lName.includes(keyword)
+          if (keyword) {
+            return (
+              hName.includes(keyword) ||
+              aName.includes(keyword) ||
+              lName.includes(keyword)
+            )
+          }
+
+          if (scope === 'following') {
+            return followedSet.has(m.homeTeamId) || followedSet.has(m.awayTeamId)
+          }
+
+          if (selectedLeagueId !== 'all') {
+            return m.leagueId === selectedLeagueId
+          }
+
+          if (scope === 'hot') {
+            return isHotMatch(m)
+          }
+
+          return true
+        })
+
+        filtered.sort(
+          (a, b) =>
+            new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime(),
         )
-      }
 
-      if (scope === 'following') {
-        return followedSet.has(m.homeTeamId) || followedSet.has(m.awayTeamId)
-      }
-
-      if (selectedLeagueId !== 'all') {
-        return m.leagueId === selectedLeagueId
-      }
-
-      if (scope === 'hot' || selectedDate === 'week') {
-        return isHotMatch(m)
-      }
-
-      return true
-    })
+        const label = formatDateTabLabel(dk, todayKey)
+        return {
+          dateKey: dk,
+          title: `${label.top} · ${label.bottom}`,
+          isPast: dk < todayKey,
+          isToday: dk === todayKey,
+          items: filtered,
+        }
+      })
+      .filter((sec) => sec.items.length > 0)
   }, [
-    matches,
-    selectedLeagueId,
-    scope,
-    selectedDate,
+    visibleDateKeys,
+    matchesByDate,
     followedTeamIds,
     searchText,
+    scope,
+    selectedLeagueId,
     teamMap,
     leagueMap,
     isHotMatch,
+    todayKey,
   ])
-
-  /** 单日模式按联赛分组；近7天热门模式按北京时间日期分组 */
-  const groupedSections = useMemo(() => {
-    if (selectedDate === 'week') {
-      return dateKeys
-        .map((dk) => {
-          const label = formatDateTabLabel(dk, todayKey)
-          const items = filteredMatches
-            .filter((m) => getDateKey(m.kickoff) === dk)
-            .sort(
-              (a, b) =>
-                new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime(),
-            )
-          return {
-            key: dk,
-            title: `${label.top}（${label.bottom}）`,
-            items,
-            showLeagueTag: true,
-          }
-        })
-        .filter((g) => g.items.length > 0)
-    }
-
-    return leagues
-      .map((league) => ({
-        key: league.id,
-        title: league.name,
-        items: filteredMatches
-          .filter((m) => m.leagueId === league.id)
-          .sort(
-            (a, b) =>
-              new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime(),
-          ),
-        showLeagueTag: false,
-      }))
-      .filter((group) => group.items.length > 0)
-  }, [selectedDate, dateKeys, todayKey, leagues, filteredMatches])
 
   const handleSelectScope = (nextScope: MatchScope) => {
     setScope(nextScope)
     setSelectedLeagueId('all')
-    if (nextScope !== 'hot' && selectedDate === 'week') {
-      setSelectedDate(todayKey)
-    }
   }
 
   const handleSelectLeague = (leagueId: string) => {
     setSelectedLeagueId(leagueId)
     if (leagueId !== 'all' && scope === 'hot') {
       setScope('all')
-      if (selectedDate === 'week') setSelectedDate(todayKey)
     }
   }
 
   return (
-    <section>
+    <section
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
       <header className="page-header">
         <h1 className="page-title">比赛</h1>
         <div className="matches-header-actions">
@@ -331,37 +438,68 @@ export function MatchesPage() {
         </div>
       </header>
 
-      <div className="date-strip" role="tablist" aria-label="选择北京时间日期">
-        {scope === 'hot' && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selectedDate === 'week'}
-            className={`date-pill${selectedDate === 'week' ? ' active' : ''}`}
-            onClick={() => setSelectedDate('week')}
-          >
-            <span className="date-pill-top">近7天</span>
-            <span className="date-pill-bottom">豪门汇总</span>
-          </button>
-        )}
-        {dateKeys.map((dateKey) => {
-          const label = formatDateTabLabel(dateKey, todayKey)
-          const active = dateKey === selectedDate
-          return (
+      {/* 灵活日期导航条：前后 15 天自由滑动 + 日历任选一天 + 一键回今天 */}
+      <div className="date-bar-wrap">
+        <div
+          ref={dateStripRef}
+          className="date-strip"
+          role="tablist"
+          aria-label="选择北京时间日期"
+        >
+          {stripDateKeys.map((dateKey) => {
+            const label = formatDateTabLabel(dateKey, todayKey)
+            const active = dateKey === activeDate
+            return (
+              <button
+                key={dateKey}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`date-pill${active ? ' active' : ''}`}
+                onClick={() => void handleJumpToDate(dateKey)}
+              >
+                <span className="date-pill-top">{label.top}</span>
+                <span className="date-pill-bottom">{label.bottom}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="date-tools-row">
+          <label className="date-picker-label">
+            <span>📅 选日期</span>
+            <input
+              type="date"
+              className="date-picker-native"
+              value={activeDate}
+              onChange={(e) => {
+                if (e.target.value) void handleJumpToDate(e.target.value)
+              }}
+            />
+          </label>
+          {anchorDate !== todayKey && (
             <button
-              key={dateKey}
               type="button"
-              role="tab"
-              aria-selected={active}
-              className={`date-pill${active ? ' active' : ''}`}
-              onClick={() => setSelectedDate(dateKey)}
+              className="date-today-btn"
+              onClick={() => void handleJumpToDate(todayKey)}
             >
-              <span className="date-pill-top">{label.top}</span>
-              <span className="date-pill-bottom">{label.bottom}</span>
+              回到今天
             </button>
-          )
-        })}
+          )}
+          <span className="bj-tz-badge">北京时间</span>
+        </div>
       </div>
+
+      {pullPastPx > 0 && (
+        <div
+          className="pull-past-indicator"
+          style={{ height: Math.max(28, pullPastPx) }}
+        >
+          {pullPastPx >= PULL_PAST_THRESHOLD
+            ? '松手展开昨天及过去一周比赛'
+            : '继续下拉查看昨天及过往比赛'}
+        </div>
+      )}
 
       <div className="page-content">
         <div className="match-search-bar">
@@ -372,7 +510,6 @@ export function MatchesPage() {
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
           />
-          <span className="bj-tz-badge">北京时间</span>
         </div>
 
         {!searchText.trim() && scope !== 'following' && (
@@ -386,7 +523,7 @@ export function MatchesPage() {
               className={`filter-chip${selectedLeagueId === 'all' ? ' active' : ''}`}
               onClick={() => handleSelectLeague('all')}
             >
-              {scope === 'hot' ? '热门精选' : `全部联赛 (${matches.length})`}
+              {scope === 'hot' ? '热门豪门与国足' : '全部联赛'}
             </button>
             {leagues.map((league) => {
               const count = matchCountByLeague.get(league.id) ?? 0
@@ -405,28 +542,41 @@ export function MatchesPage() {
           </div>
         )}
 
-        {loading && (
+        {loadingInitial && (
           <StateMessage
             type="loading"
-            title={
-              selectedDate === 'week'
-                ? '正在汇总近 7 天豪门与国家队热门赛程...'
-                : '正在加载北京时间赛程...'
-            }
+            title="正在加载今天及未来一周赛程..."
           />
         )}
 
-        {!loading && error && (
+        {!loadingInitial && error && (
           <StateMessage
             type="error"
             title={error}
             actionLabel="重新加载"
-            onAction={() => void loadData(selectedDate)}
+            onAction={() => {
+              loadedDatesRef.current.clear()
+              void fetchDatesBatch(visibleDateKeys)
+            }}
           />
         )}
 
-        {!loading && !error && (
+        {!loadingInitial && !error && (
           <>
+            {/* 顶部入口：点击或下拉即可在上方展开昨天及过去一周赛程 */}
+            <button
+              type="button"
+              className="load-more-days-btn"
+              onClick={() => void handleLoadPastWeek()}
+              disabled={loadingPast}
+            >
+              {loadingPast
+                ? '正在加载过往赛程...'
+                : pastLoadedDays === 0
+                  ? '↑ 下拉或点击查看昨天及过去一周比赛'
+                  : `↑ 继续加载更早一周（已展开前 ${pastLoadedDays} 天）`}
+            </button>
+
             {scope === 'following' &&
             !searchText.trim() &&
             followedTeamIds.length === 0 ? (
@@ -437,45 +587,38 @@ export function MatchesPage() {
                 actionLabel="去关注球队"
                 onAction={() => navigate('/me')}
               />
-            ) : groupedSections.length === 0 ? (
+            ) : daySections.length === 0 ? (
               <StateMessage
                 type="empty"
                 title={
                   searchText.trim()
-                    ? '未搜到相关比赛'
+                    ? '当前时间范围内未搜到相关比赛'
                     : scope === 'hot'
-                      ? '当天暂无热门焦点赛程'
-                      : scope === 'following'
-                        ? '当天暂无关注球队的比赛'
-                        : '当天该联赛暂无比赛'
+                      ? '今天及未来一周暂无热门焦点赛程'
+                      : '当前时间范围内暂无比赛'
                 }
-                description={
-                  scope === 'hot' && selectedDate !== 'week'
-                    ? '可点左上角「近7天豪门汇总」一次看全近一周五大联赛豪门与国家队比赛'
-                    : '可以切换上方其他日期查看赛程'
-                }
-                actionLabel={
-                  scope === 'hot' && selectedDate !== 'week'
-                    ? '查看近7天热门汇总'
-                    : undefined
-                }
-                onAction={
-                  scope === 'hot' && selectedDate !== 'week'
-                    ? () => setSelectedDate('week')
-                    : undefined
-                }
+                description="可点击上方加载过往比赛，或点底部加载更多未来赛程"
               />
             ) : (
-              groupedSections.map((group) => (
-                <div key={group.key} className="league-group">
+              daySections.map((section) => (
+                <div
+                  key={section.dateKey}
+                  id={`match-day-${section.dateKey}`}
+                  className="league-group"
+                >
                   <div className="league-group-head">
-                    <h2 className="league-group-title">{group.title}</h2>
+                    <h2
+                      className={`league-group-title${section.isToday ? ' league-group-title--today' : ''}`}
+                    >
+                      {section.title}
+                      {section.isPast ? '（已完赛回顾）' : ''}
+                    </h2>
                     <span className="league-group-count">
-                      {group.items.length} 场
+                      {section.items.length} 场
                     </span>
                   </div>
                   <div className="match-list">
-                    {group.items.map((match) => {
+                    {section.items.map((match) => {
                       const home = teamMap.get(match.homeTeamId)
                       const away = teamMap.get(match.awayTeamId)
                       const homeName = home?.name ?? match.homeTeamId
@@ -492,8 +635,7 @@ export function MatchesPage() {
                         >
                           <div className="match-card-meta">
                             <span className="match-bj-time">
-                              {group.showLeagueTag ? `${lName} · ` : ''}
-                              北京时间 {bjTime}
+                              {lName} · 北京时间 {bjTime}
                             </span>
                             {match.status === 'live' ? (
                               <span className="match-status match-status--live">
@@ -550,6 +692,18 @@ export function MatchesPage() {
                 </div>
               ))
             )}
+
+            {/* 底部入口：继续向下加载更远未来赛程 */}
+            <button
+              type="button"
+              className="load-more-days-btn load-more-days-btn--bottom"
+              onClick={() => void handleLoadMoreFuture()}
+              disabled={loadingFuture}
+            >
+              {loadingFuture
+                ? '正在加载后续赛程...'
+                : `↓ 继续查看未来 7 天赛程（当前已加载至 ${addDays(anchorDate, futureLoadedDays)}）`}
+            </button>
           </>
         )}
       </div>

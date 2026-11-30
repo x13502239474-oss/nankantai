@@ -30,23 +30,27 @@ interface NewsArticle {
 }
 
 const RSS_ARTICLE_SOURCES = [
-  { name: 'BBC Sport', url: 'https://feeds.bbci.co.uk/sport/football/rss.xml', limit: 8 },
-  { name: 'Sky Sports', url: 'https://www.skysports.com/rss/12040', limit: 6 },
-  { name: 'ESPN FC', url: 'https://www.espn.com/espn/rss/soccer/news', limit: 6 },
-  { name: 'FourFourTwo', url: 'https://www.fourfourtwo.com/feeds.xml', limit: 5 },
-  { name: '90min', url: 'https://www.90min.com/posts.rss', limit: 5 },
-  { name: 'Football Italia', url: 'https://football-italia.net/feed/', limit: 4 },
-  { name: 'Football España', url: 'https://www.football-espana.net/feed', limit: 4 },
-  { name: 'BuliNews', url: 'https://bulinews.com/rss.xml', limit: 4 },
-  { name: 'World Soccer', url: 'https://www.worldsoccer.com/feed', limit: 4 },
+  { name: 'BBC Sport', url: 'https://feeds.bbci.co.uk/sport/football/rss.xml', limit: 12 },
+  { name: 'Sky Sports', url: 'https://www.skysports.com/rss/12040', limit: 10 },
+  { name: 'ESPN FC', url: 'https://www.espn.com/espn/rss/soccer/news', limit: 10 },
+  { name: 'FourFourTwo', url: 'https://www.fourfourtwo.com/feeds.xml', limit: 8 },
+  { name: '90min', url: 'https://www.90min.com/posts.rss', limit: 8 },
+  { name: 'Football Italia', url: 'https://football-italia.net/feed/', limit: 6 },
+  { name: 'Football España', url: 'https://www.football-espana.net/feed', limit: 6 },
+  { name: 'BuliNews', url: 'https://bulinews.com/rss.xml', limit: 6 },
+  { name: 'World Soccer', url: 'https://www.worldsoccer.com/feed', limit: 5 },
 ] as const
 
 const SOCIAL_PUNDIT_SOURCES = [
-  { name: 'X · 罗马诺', actor: 'fabrizioromano.yopro20.com', limit: 4 },
-  { name: 'X · 奥恩斯坦', actor: 'david-ornstein.bsky.social', limit: 3 },
-  { name: 'X · OptaJoe', actor: 'optajoe.com', limit: 3 },
-  { name: 'X · The Athletic', actor: 'theathleticfc.bsky.social', limit: 3 },
+  { name: 'X · 罗马诺', actor: 'fabrizioromano.yopro20.com', limit: 6 },
+  { name: 'X · 奥恩斯坦', actor: 'david-ornstein.bsky.social', limit: 4 },
+  { name: 'X · OptaJoe', actor: 'optajoe.com', limit: 4 },
+  { name: 'X · The Athletic', actor: 'theathleticfc.bsky.social', limit: 4 },
   { name: 'X · Ben Jacobs', actor: 'jacobsben.bsky.social', limit: 3 },
+  { name: 'X · 曼城官方', actor: 'mancity.com', limit: 3 },
+  { name: 'X · 曼联动态', actor: 'unitedinfocus.com', limit: 3 },
+  { name: 'X · 拜仁动态', actor: 'baymunichbriefly.bsky.social', limit: 3 },
+  { name: 'X · 利物浦动态', actor: 'lfcnews.bsky.social', limit: 3 },
 ] as const
 
 const YOUTUBE_VIDEO_SOURCES = [
@@ -138,22 +142,25 @@ function hashId(prefix: string, input: string): string {
   return `${prefix}_${Math.abs(h)}`
 }
 
-/** 过滤美式橄榄球（NFL / College Football）等非足球新闻，确保 100% 纯足球 */
-function isAmericanFootball(title: string, summary: string, url = ''): boolean {
+/** 严格过滤高尔夫、橄榄球、F1、网球、板球、拳击、篮球等非足球新闻，确保 100% 纯足球 */
+function isNonFootballSport(title: string, summary: string, url = ''): boolean {
   const lowerUrl = url.toLowerCase()
   if (
-    lowerUrl.includes('/nfl/') ||
-    lowerUrl.includes('/college-football/') ||
-    lowerUrl.includes('/american-football/') ||
-    lowerUrl.includes('/rugby/')
+    /\/(nfl|college-football|american-football|rugby|golf|f1|formula-1|cricket|tennis|boxing|ufc|mma|darts|snooker|nba|mlb|nhl|cycling|motorsport|racing|horse-racing|athletics)\//.test(
+      lowerUrl,
+    )
   ) {
     return true
   }
   const combined = `${title} ${summary}`
-  if (/橄榄球|美式足球|四分卫|达阵|超级碗|\bNFL\b|\bNCAA\b/i.test(combined)) {
+  if (
+    /高尔夫|美巡赛|莱德杯|橄榄球|美式足球|四分卫|达阵|超级碗|网球|温网|澳网|法网|美网|板球|斯诺克|飞镖|拳击|综合格斗|赛车|一级方程式|\b(NFL|NCAA|NBA|CBA|MLB|NHL|PGA|LPGA|ATP|WTA|UFC|MMA|F1)\b/i.test(
+      combined,
+    )
+  ) {
     return true
   }
-  return /\b(super bowl|quarterback|touchdown|linebacker|wide receiver|tight end|running back|college football|heisman|gridiron|nfl draft|kansas city chiefs|green bay packers|dallas cowboys|baltimore ravens|san francisco 49ers|seattle seahawks|philadelphia eagles|new england patriots|pittsburgh steelers|houston texans|cincinnati bengals|los angeles chargers|denver broncos|miami dolphins|chicago bears|detroit lions|minnesota vikings|new orleans saints|atlanta falcons|carolina panthers|tampa bay buccaneers|arizona cardinals|los angeles rams|new york giants|new york jets|las vegas raiders|indianapolis colts|jacksonville jaguars|tennessee titans|cleveland browns|washington commanders|rugby union|rugby league|six nations)\b/i.test(
+  return /\b(golf|ryder cup|dp world tour|pga tour|masters tournament|tee off|hole-in-one|formula 1|grand prix|verstappen|lewis hamilton|lando norris|ferrari f1|red bull racing|cricket|the ashes|wicket|innings|test match|tennis|wimbledon|djokovic|alcaraz|jannik sinner|boxing|heavyweight|tyson fury|anthony joshua|snooker|darts|luke littler|super bowl|quarterback|touchdown|linebacker|wide receiver|tight end|running back|college football|heisman|gridiron|nfl draft|rugby union|rugby league|six nations)\b/i.test(
     combined,
   )
 }
@@ -206,7 +213,7 @@ async function translateEnglishArticles(
   const targets = articles.filter((a) => a._needsTranslate)
   if (targets.length === 0) return articles
 
-  const BATCH_SIZE = 8
+  const BATCH_SIZE = 12
   const batches: NewsArticle[][] = []
   for (let i = 0; i < targets.length; i += BATCH_SIZE) {
     batches.push(targets.slice(i, i + BATCH_SIZE))
@@ -229,7 +236,9 @@ async function translateEnglishArticles(
           `来源：${article.source}（国际足球报道·已自动翻译为简体中文）｜发布时间：${new Date(article.publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
           article.mediaType === 'video'
             ? '可在上方直接播放视频，或点击下方按钮前往原频道观看。'
-            : '点击下方“中文翻译阅读原报道”按钮可继续整页中文阅读完整报道。',
+            : article.sourceUrl
+              ? '点击下方“中文翻译阅读原报道”按钮可继续整页中文阅读完整报道。'
+              : '以上为该账号实时动态完整中文译文，已为您在站内直接呈现。',
         ].join('\n\n')
         const mergedIds = new Set([
           ...article.relatedTeamIds,
@@ -560,21 +569,17 @@ async function fetchSocialPunditSource(
       .replace(/\s+/g, ' ')
       .trim()
     if (rawText.length < 28) continue
-    if (isAmericanFootball(rawText, '')) continue
+    if (isNonFootballSport(rawText, '')) continue
 
     const createdAt = item.post?.record?.createdAt
     const parsedMs = createdAt ? new Date(createdAt).getTime() : Date.now()
     if (Number.isNaN(parsedMs) || parsedMs < sevenDaysAgo) continue
 
-    const rkey = item.post?.uri?.split('/').pop() || ''
-    const postUrl = rkey
-      ? `https://bsky.app/profile/${actor}/post/${rkey}`
-      : `https://bsky.app/profile/${actor}`
-
     const title = rawText.slice(0, 120)
-    const summary = rawText.slice(0, 220)
+    const summary = rawText.slice(0, 320)
     const publishedAt = new Date(Math.min(parsedMs, Date.now())).toISOString()
 
+    // 不附带 bsky.app 外部链接，避免跳转后弹出 Bluesky 登录/下载弹窗，直接在站内完整中文阅读
     list.push({
       id: hashId('social', item.post?.uri || title),
       title,
@@ -582,7 +587,6 @@ async function fetchSocialPunditSource(
       body: summary,
       source: sourceName,
       region: 'international',
-      sourceUrl: postUrl,
       mediaType: 'article',
       publishedAt,
       tag: inferTag(rawText),
@@ -622,7 +626,7 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
   for (const result of results) {
     if (result.status !== 'fulfilled') continue
     for (const article of result.value) {
-      if (isAmericanFootball(article.title, article.summary, article.sourceUrl)) {
+      if (isNonFootballSport(article.title, article.summary, article.sourceUrl)) {
         continue
       }
       const key = article.title.toLowerCase()
@@ -637,10 +641,13 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
       new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
   )
 
-  const topArticles = merged.slice(0, 60)
+  const topArticles = merged.slice(0, 90)
   await translateEnglishArticles(topArticles)
 
-  const articles = topArticles.map(({ _needsTranslate: _, ...rest }) => rest)
+  // 翻译后再过滤一次中文非足球关键词（如高尔夫/网球/板球/F1/橄榄球）
+  const articles = topArticles
+    .filter((a) => !isNonFootballSport(a.title, a.summary, a.sourceUrl))
+    .map(({ _needsTranslate: _, ...rest }) => rest)
 
   if (articles.length === 0) {
     return Response.json(
