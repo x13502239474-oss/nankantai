@@ -9,7 +9,7 @@ import './NewsPage.css'
 
 type FeedTab = 'all' | 'hot' | 'international' | 'domestic' | 'following' | 'video'
 
-const DOMESTIC_SOURCES = new Set(['虎扑足球', '直播吧', '新浪足球'])
+const DOMESTIC_SOURCES = new Set(['虎扑足球', '直播吧'])
 
 /** 常见豪门与中超主队虎扑专区直达映射，未收录球队自动回退虎扑精准搜索 */
 const HUPU_TEAM_ZONE_URL: Record<string, string> = {

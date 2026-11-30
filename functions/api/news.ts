@@ -460,72 +460,6 @@ async function fetchYouTubeVideoSource(
     .filter((item): item is NewsArticle => item !== null)
 }
 
-/** 抓取新浪足球（国际 + 国内）纯足球中文新闻 */
-async function fetchSinaFootballNews(): Promise<NewsArticle[]> {
-  const urls = [
-    'https://sports.sina.com.cn/global/',
-    'https://sports.sina.com.cn/china/',
-  ]
-  const results = await Promise.allSettled(
-    urls.map(async (u) => {
-      const res = await fetch(u, {
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-        signal: AbortSignal.timeout(4500),
-      })
-      return res.ok ? res.text() : ''
-    }),
-  )
-
-  const seen = new Set<string>()
-  const list: NewsArticle[] = []
-  const nowMs = Date.now()
-
-  for (const r of results) {
-    if (r.status !== 'fulfilled' || !r.value) continue
-    const matches = [
-      ...r.value.matchAll(
-        /<a[^>]+href="(https?:\/\/sports\.sina\.com\.cn\/(?:g|china)\/[^"]+\.shtml)"[^>]*>([^<]{10,60})<\/a>/g,
-      ),
-    ]
-    for (const m of matches) {
-      const fullUrl = m[1]
-      const title = decodeXmlEntities(m[2]).trim()
-      if (
-        !title ||
-        seen.has(title) ||
-        /双色球|彩票|大乐透|足彩|竞彩|胜负彩/.test(title)
-      ) {
-        continue
-      }
-      seen.add(title)
-      const publishedAt = new Date(
-        nowMs - list.length * 300000 - 120000,
-      ).toISOString()
-      const summary = `来自新浪足球的中文足球报道，点击下方可直达原页面阅读全文。`
-      list.push({
-        id: hashId('sina', fullUrl),
-        title,
-        summary,
-        body: [
-          title,
-          summary,
-          `来源：新浪足球｜同步时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
-        ].join('\n\n'),
-        source: '新浪足球',
-        region: 'domestic',
-        sourceUrl: fullUrl,
-        mediaType: 'article',
-        publishedAt,
-        tag: inferTag(title),
-        relatedTeamIds: matchRelatedTeamIds(title),
-        _needsTranslate: false,
-      })
-      if (list.length >= 10) return list
-    }
-  }
-  return list
-}
-
 /** 抓取 X 平台足球名记 / 球探 / 数据大V 实时动态（自动翻译为简体中文） */
 async function fetchSocialPunditSource(
   sourceName: string,
@@ -670,7 +604,6 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
   const tasks = [
     fetchHupuNews(),
     fetchZhibo8News(),
-    fetchSinaFootballNews(),
     ...WEIBO_PUNDIT_SOURCES.map((src) =>
       fetchWeiboPunditNews(src.name, src.query, src.limit),
     ),
