@@ -53,6 +53,14 @@ const SOCIAL_PUNDIT_SOURCES = [
   { name: 'X · 利物浦动态', actor: 'lfcnews.bsky.social', limit: 3 },
 ] as const
 
+const BILIBILI_CREATOR_SOURCES = [
+  { label: 'B站 · 詹俊', keyword: '詹俊 足球', limit: 5 },
+  { label: 'B站 · 王楚琪', keyword: '王楚琪 足球', limit: 5 },
+  { label: 'B站 · 李老八', keyword: '李老八 足球', limit: 4 },
+  { label: 'B站 · 李可可', keyword: '李可可 足球', limit: 4 },
+  { label: 'B站 · 足球战术', keyword: '英超 欧冠 战术复盘 足球', limit: 5 },
+] as const
+
 const YOUTUBE_VIDEO_SOURCES = [
   {
     name: 'Sky Sports 视频',
@@ -600,6 +608,79 @@ async function fetchSocialPunditSource(
   return list
 }
 
+/** 抓取哔哩哔哩（B站）足球博主最新视频（詹俊、王楚琪、李老八、李可可等） */
+async function fetchBilibiliCreatorVideos(
+  label: string,
+  keyword: string,
+  limit: number,
+): Promise<NewsArticle[]> {
+  const url = `https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=${encodeURIComponent(keyword)}&order=pubdate&page=1&page_size=${limit + 2}`
+  const res = await fetch(url, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      Referer: 'https://www.bilibili.com/',
+    },
+    signal: AbortSignal.timeout(4500),
+  })
+  if (!res.ok) return []
+
+  const data = (await res.json()) as {
+    data?: {
+      result?: Array<{
+        bvid?: string
+        title?: string
+        author?: string
+        description?: string
+        pubdate?: number
+      }>
+    }
+  }
+
+  const items = data.data?.result ?? []
+  const list: NewsArticle[] = []
+
+  for (const item of items) {
+    const bvid = item.bvid?.trim()
+    const title = stripHtml(item.title || '')
+    if (!bvid || !title) continue
+    if (isNonFootballSport(title, item.description || '')) continue
+
+    const author = item.author?.trim() || ''
+    const publishedAt =
+      typeof item.pubdate === 'number' && item.pubdate > 0
+        ? new Date(Math.min(item.pubdate * 1000, Date.now())).toISOString()
+        : new Date().toISOString()
+    const summary =
+      stripHtml(item.description || '').slice(0, 140) ||
+      `${author ? `UP主：${author}｜` : ''}哔哩哔哩足球博主最新视频解读，点击即可站内播放。`
+
+    list.push({
+      id: `bili_${bvid}`,
+      title,
+      summary,
+      body: [
+        summary,
+        `来源：${label}${author ? `（UP主：${author}）` : ''}｜发布时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
+        '可在上方直接播放 B站视频，或点击下方按钮前往哔哩哔哩观看完整版与弹幕。',
+      ].join('\n\n'),
+      source: author ? `B站 · ${author}` : label,
+      region: 'domestic',
+      sourceUrl: `https://www.bilibili.com/video/${bvid}`,
+      mediaType: 'video',
+      videoUrl: `https://player.bilibili.com/player.html?bvid=${bvid}&high_quality=1&danmaku=0`,
+      publishedAt,
+      tag: inferTag(`${title} ${summary}`),
+      relatedTeamIds: matchRelatedTeamIds(`${title} ${summary}`),
+      _needsTranslate: false,
+    })
+
+    if (list.length >= limit) break
+  }
+
+  return list
+}
+
 export async function onRequestGet(context: CfContext): Promise<Response> {
   const reqUrl = new URL(context.request.url)
   const force = reqUrl.searchParams.get('force') === '1'
@@ -608,6 +689,9 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
     fetchHupuNews(),
     fetchZhibo8News(),
     fetchSinaFootballNews(),
+    ...BILIBILI_CREATOR_SOURCES.map((src) =>
+      fetchBilibiliCreatorVideos(src.label, src.keyword, src.limit),
+    ),
     ...SOCIAL_PUNDIT_SOURCES.map((src) =>
       fetchSocialPunditSource(src.name, src.actor, src.limit),
     ),
@@ -641,7 +725,10 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
       new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
   )
 
-  const topArticles = merged.slice(0, 90)
+  // 图文与视频分别保底上限，避免大量图文挤掉 B站/YouTube 视频数量
+  const textItems = merged.filter((a) => a.mediaType !== 'video').slice(0, 80)
+  const videoItems = merged.filter((a) => a.mediaType === 'video').slice(0, 36)
+  const topArticles = [...textItems, ...videoItems]
   await translateEnglishArticles(topArticles)
 
   // 翻译后再过滤一次中文非足球关键词（如高尔夫/网球/板球/F1/橄榄球）

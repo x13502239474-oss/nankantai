@@ -33,6 +33,15 @@ export class MockDataService implements FootballDataService {
     return [...this.articles]
   }
 
+  async getTeamNews(
+    teams: Array<{ id: string; name: string }>,
+  ): Promise<Article[]> {
+    const idSet = new Set(teams.map((t) => t.id))
+    return this.articles.filter((a) =>
+      a.relatedTeamIds.some((tid) => idSet.has(tid)),
+    )
+  }
+
   async getArticleById(id: string): Promise<Article | null> {
     return this.articles.find((item) => item.id === id) ?? null
   }

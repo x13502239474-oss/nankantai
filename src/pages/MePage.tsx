@@ -16,16 +16,23 @@ export function MePage() {
   const { followedTeamIds, isFollowed, toggleFollow } = useFollowedTeams()
   const { history, removeHistoryItem, clearHistory } = useBrowseHistory()
 
+  const initialCache = useMemo(
+    () => footballDataService.peekCache?.() ?? null,
+    [],
+  )
   const [activeTab, setActiveTab] = useState<MeTab>('teams')
-  const [leagues, setLeagues] = useState<League[]>([])
-  const [teams, setTeams] = useState<Team[]>([])
+  const [leagues, setLeagues] = useState<League[]>(
+    () => initialCache?.leagues ?? [],
+  )
+  const [teams, setTeams] = useState<Team[]>(() => initialCache?.teams ?? [])
   const [selectedLeague, setSelectedLeague] = useState<string>('eng.1')
   const [searchText, setSearchText] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(
+    () => (initialCache?.teams.length ?? 0) === 0,
+  )
   const [error, setError] = useState<string | null>(null)
 
   const loadData = useCallback(async () => {
-    setLoading(true)
     setError(null)
     try {
       const [leagueList, teamList] = await Promise.all([

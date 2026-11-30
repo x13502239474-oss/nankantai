@@ -98,6 +98,37 @@ function shortPlayerLabel(name: string): string {
   return parts[parts.length - 1].slice(0, 10)
 }
 
+/** 常见豪门球队直达虎扑足球专区映射，其他球队自动回退虎扑精准搜索 */
+const HUPU_TEAM_FORUM_URL: Record<string, string> = {
+  阿森纳: 'https://bbs.hupu.com/arsenal',
+  曼城: 'https://bbs.hupu.com/mancity',
+  利物浦: 'https://bbs.hupu.com/liverpool',
+  曼联: 'https://bbs.hupu.com/manutd',
+  切尔西: 'https://bbs.hupu.com/chelsea',
+  热刺: 'https://bbs.hupu.com/hotspur',
+  皇家马德里: 'https://bbs.hupu.com/realmadrid',
+  巴塞罗那: 'https://bbs.hupu.com/barcelona',
+  马德里竞技: 'https://bbs.hupu.com/atletico',
+  国际米兰: 'https://bbs.hupu.com/inter',
+  AC米兰: 'https://bbs.hupu.com/acmilan',
+  尤文图斯: 'https://bbs.hupu.com/juventus',
+  拜仁慕尼黑: 'https://bbs.hupu.com/bayern',
+  多特蒙德: 'https://bbs.hupu.com/bvb',
+  巴黎圣日耳曼: 'https://bbs.hupu.com/psg',
+  中国: 'https://bbs.hupu.com/china-soccer',
+}
+
+function getHupuForumUrl(teamName: string): string {
+  return (
+    HUPU_TEAM_FORUM_URL[teamName] ??
+    `https://m.hupu.com/search?q=${encodeURIComponent(teamName)}`
+  )
+}
+
+function getTiebaUrl(teamName: string): string {
+  return `https://tieba.baidu.com/f?kw=${encodeURIComponent(teamName)}`
+}
+
 /** 比赛详情页：文字直播 / 首发阵型图 / 技术统计 / 比赛分析 / 比赛战报 / 球迷讨论 */
 export function MatchDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -760,16 +791,22 @@ export function MatchDetailPage() {
               </div>
             )}
 
-            {/* 5. 比赛战报（虎扑/直播吧中文战报 + 自动汉化完整战报） */}
+            {/* 5. 比赛战报（纯国内虎扑/直播吧中文战报，不展示英文源战报） */}
             {activeTab === 'report' && (
               <div className="detail-stack">
-                {match.discussions && match.discussions.length > 0 && (
-                  <div className="timeline-card">
-                    <h2 className="timeline-heading">
-                      虎扑 / 直播吧 中文战报与快讯
-                    </h2>
+                <div className="timeline-card">
+                  <h2 className="timeline-heading">
+                    虎扑 / 直播吧 中文赛事战报
+                  </h2>
+                  {!match.discussions || match.discussions.length === 0 ? (
+                    <p className="timeline-empty">
+                      {match.status === 'scheduled'
+                        ? '比赛尚未结束，完场后将同步虎扑与直播吧中文战报'
+                        : '暂未抓取到本场虎扑/直播吧战报，可前往下方双方专区查看'}
+                    </p>
+                  ) : (
                     <div className="discussion-links">
-                      {match.discussions.slice(0, 4).map((thread) => (
+                      {match.discussions.map((thread) => (
                         <a
                           key={thread.id}
                           href={thread.url}
@@ -789,40 +826,72 @@ export function MatchDetailPage() {
                         </a>
                       ))}
                     </div>
-                  </div>
-                )}
-
-                <div className="timeline-card">
-                  <h2 className="timeline-heading">全场赛事战报（中文）</h2>
-                  {!match.report ? (
-                    <p className="timeline-empty">
-                      {match.status === 'scheduled'
-                        ? '比赛尚未结束，完场后自动生成中文战报'
-                        : '本场暂未收录详细战报，可查看上方虎扑/直播吧中文报道'}
-                    </p>
-                  ) : (
-                    <div className="report-body">
-                      <h3 className="report-headline">
-                        {match.report.headline}
-                      </h3>
-                      <div className="report-source">{match.report.source}</div>
-                      {match.report.summary && (
-                        <p className="report-summary">{match.report.summary}</p>
-                      )}
-                      {match.report.paragraphs.map((p, idx) => (
-                        <p key={idx} className="report-paragraph">
-                          {p}
-                        </p>
-                      ))}
-                    </div>
                   )}
                 </div>
               </div>
             )}
 
-            {/* 6. 球迷讨论（虎扑/直播吧热帖 + 南看台本场聊球） */}
+            {/* 6. 球迷讨论（虎扑双方专区 + 百度贴吧双方吧 + 虎扑/直播吧热帖 + 南看台聊球） */}
             {activeTab === 'discussion' && (
               <div className="detail-stack">
+                <div className="timeline-card">
+                  <h2 className="timeline-heading">双方球迷专区直达</h2>
+                  <div className="forum-shortcuts-grid">
+                    <a
+                      href={getHupuForumUrl(homeName)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="forum-shortcut-card"
+                    >
+                      <span className="platform-badge platform-badge--hupu">
+                        虎扑专区
+                      </span>
+                      <span className="forum-shortcut-name">
+                        {homeName}专区 ↗
+                      </span>
+                    </a>
+                    <a
+                      href={getHupuForumUrl(awayName)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="forum-shortcut-card"
+                    >
+                      <span className="platform-badge platform-badge--hupu">
+                        虎扑专区
+                      </span>
+                      <span className="forum-shortcut-name">
+                        {awayName}专区 ↗
+                      </span>
+                    </a>
+                    <a
+                      href={getTiebaUrl(homeName)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="forum-shortcut-card"
+                    >
+                      <span className="platform-badge platform-badge--tieba">
+                        百度贴吧
+                      </span>
+                      <span className="forum-shortcut-name">
+                        {homeName}吧 ↗
+                      </span>
+                    </a>
+                    <a
+                      href={getTiebaUrl(awayName)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="forum-shortcut-card"
+                    >
+                      <span className="platform-badge platform-badge--tieba">
+                        百度贴吧
+                      </span>
+                      <span className="forum-shortcut-name">
+                        {awayName}吧 ↗
+                      </span>
+                    </a>
+                  </div>
+                </div>
+
                 <div className="timeline-card">
                   <h2 className="timeline-heading">
                     虎扑 / 直播吧 球迷热议

@@ -54,13 +54,48 @@ function formatClock(ts: number): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-/** 资讯列表页：30 分钟缓存秒开 + 下拉手动刷新最新 + 国际/国内/关注分板块 */
+const FOLLOWED_ARCHIVE_KEY = 'nankantai:followed_news_archive_v1'
+
+function readFollowedArchive(): Record<string, Article[]> {
+  try {
+    const raw = window.localStorage.getItem(FOLLOWED_ARCHIVE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, Article[]>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeFollowedArchive(archive: Record<string, Article[]>) {
+  try {
+    window.localStorage.setItem(FOLLOWED_ARCHIVE_KEY, JSON.stringify(archive))
+  } catch {
+    // 忽略存储空间限制
+  }
+}
+
+/** 资讯列表页：30 分钟缓存秒开 + 下拉刷新最新 + 动态主队关注(保底10条) + B站视频 */
 export function NewsPage() {
   const navigate = useNavigate()
   const { followedTeamIds } = useFollowedTeams()
-  const [articles, setArticles] = useState<Article[]>([])
+  const initialCache = useMemo(
+    () => footballDataService.peekCache?.() ?? null,
+    [],
+  )
+  const [articles, setArticles] = useState<Article[]>(
+    () => initialCache?.articles ?? [],
+  )
+  const [followedExtraArticles, setFollowedExtraArticles] = useState<Article[]>(
+    [],
+  )
+  const [loadingFollowed, setLoadingFollowed] = useState(false)
   const [activeTab, setActiveTab] = useState<FeedTab>(readInitialTab)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(
+    () => (initialCache?.articles.length ?? 0) === 0,
+  )
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [lastUpdated, setLastUpdated] = useState<number>(() => Date.now())
@@ -106,6 +141,88 @@ export function NewsPage() {
     }, AUTO_REFRESH_MS)
     return () => window.clearInterval(timer)
   }, [loadArticles])
+
+  // 动态拉取并归档用户当前所关注任意主队的专属新闻，确保“关注”页永不空白且保留至少 10 条
+  useEffect(() => {
+    if (activeTab !== 'following' || followedTeamIds.length === 0) return
+    let cancelled = false
+
+    const loadTeamNews = async () => {
+      const archive = readFollowedArchive()
+      const archivedForCurrent: Article[] = []
+      const seenArchive = new Set<string>()
+      for (const tid of followedTeamIds) {
+        for (const item of archive[tid] ?? []) {
+          if (!seenArchive.has(item.id)) {
+            seenArchive.add(item.id)
+            archivedForCurrent.push(item)
+          }
+        }
+      }
+      if (archivedForCurrent.length > 0 && !cancelled) {
+        setFollowedExtraArticles(archivedForCurrent)
+      }
+
+      setLoadingFollowed(archivedForCurrent.length === 0)
+      try {
+        const allTeams = await footballDataService.getTeams()
+        const teamMap = new Map(allTeams.map((t) => [t.id, t]))
+        const targetTeams = followedTeamIds
+          .map((id) => ({ id, name: teamMap.get(id)?.name || '' }))
+          .filter((t) => Boolean(t.name))
+
+        if (targetTeams.length === 0) return
+        const freshTeamArticles =
+          await footballDataService.getTeamNews(targetTeams)
+        if (cancelled) return
+
+        // 更新每个主队的本地历史归档（每队最多保留 20 条，保证至少 10 条历史可读）
+        const nextArchive = { ...archive }
+        for (const t of targetTeams) {
+          const prevList = nextArchive[t.id] ?? []
+          const freshForTeam = freshTeamArticles.filter((a) =>
+            a.relatedTeamIds.includes(t.id),
+          )
+          const mainForTeam = articles.filter((a) =>
+            a.relatedTeamIds.includes(t.id),
+          )
+          const mergedMap = new Map<string, Article>()
+          for (const a of [...freshForTeam, ...mainForTeam, ...prevList]) {
+            if (!mergedMap.has(a.id)) mergedMap.set(a.id, a)
+          }
+          nextArchive[t.id] = Array.from(mergedMap.values())
+            .sort(
+              (a, b) =>
+                new Date(b.publishedAt).getTime() -
+                new Date(a.publishedAt).getTime(),
+            )
+            .slice(0, 20)
+        }
+        writeFollowedArchive(nextArchive)
+
+        const combinedMap = new Map<string, Article>()
+        for (const t of targetTeams) {
+          for (const a of nextArchive[t.id] ?? []) {
+            if (!combinedMap.has(a.id)) combinedMap.set(a.id, a)
+          }
+        }
+        setFollowedExtraArticles(
+          Array.from(combinedMap.values()).sort(
+            (a, b) =>
+              new Date(b.publishedAt).getTime() -
+              new Date(a.publishedAt).getTime(),
+          ),
+        )
+      } finally {
+        if (!cancelled) setLoadingFollowed(false)
+      }
+    }
+
+    void loadTeamNews()
+    return () => {
+      cancelled = true
+    }
+  }, [activeTab, followedTeamIds, articles])
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (window.scrollY <= 0 && !refreshing) {
@@ -159,10 +276,22 @@ export function NewsPage() {
       return articles.filter((a) => a.mediaType === 'video')
     }
     const followedSet = new Set(followedTeamIds)
-    return articles.filter((article) =>
-      article.relatedTeamIds.some((teamId) => followedSet.has(teamId)),
+    const map = new Map<string, Article>()
+    for (const a of followedExtraArticles) {
+      if (a.relatedTeamIds.some((tid) => followedSet.has(tid))) {
+        map.set(a.id, a)
+      }
+    }
+    for (const a of articles) {
+      if (a.relatedTeamIds.some((tid) => followedSet.has(tid)) && !map.has(a.id)) {
+        map.set(a.id, a)
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) =>
+        new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
     )
-  }, [articles, activeTab, followedTeamIds])
+  }, [articles, followedExtraArticles, activeTab, followedTeamIds])
 
   const counts = useMemo(() => {
     let domestic = 0
@@ -310,6 +439,15 @@ export function NewsPage() {
 
         {!loading &&
           !error &&
+          activeTab === 'following' &&
+          loadingFollowed &&
+          visibleArticles.length === 0 && (
+            <StateMessage type="loading" title="正在拉取主队专属资讯..." />
+          )}
+
+        {!loading &&
+          !error &&
+          !(activeTab === 'following' && loadingFollowed) &&
           !(activeTab === 'following' && followedTeamIds.length === 0) &&
           visibleArticles.length === 0 && (
             <StateMessage

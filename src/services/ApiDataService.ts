@@ -49,10 +49,6 @@ async function fetchApiJson<T>(url: string): Promise<T | null> {
   }
 }
 
-/**
- * 真实实时数据服务实现（通过 Cloudflare Pages Functions `/api/*` 中转）
- * 本地 `npm run dev` 未启动 Cloudflare Functions 时自动回退到 MockDataService
- */
 const DOMESTIC_LEAGUE_IDS = new Set([
   'eng.1',
   'esp.1',
@@ -60,10 +56,20 @@ const DOMESTIC_LEAGUE_IDS = new Set([
   'ger.1',
   'fra.1',
   'chn.1',
+  'jpn.1',
+  'ksa.1',
+  'ned.1',
+  'por.1',
+  'tur.1',
+  'eng.2',
 ])
 
-const ARTICLES_CACHE_KEY = 'nankantai:articles_cache_v5'
-const ARTICLES_CACHE_TTL_MS = 30 * 60 * 1000 // 30 分钟自动刷新周期
+const ARTICLES_CACHE_KEY = 'nankantai:articles_cache_v6'
+const ARTICLES_CACHE_TTL_MS = 30 * 60 * 1000 // 30 分钟
+const MATCHES_CACHE_TTL_MS = 3 * 60 * 1000 // 3 分钟（大幅加快页面切换速度）
+const STANDINGS_CACHE_TTL_MS = 10 * 60 * 1000 // 10 分钟
+const MATCH_DETAIL_TTL_MS = 45 * 1000 // 45 秒
+const TEAM_NEWS_TTL_MS = 15 * 60 * 1000 // 15 分钟
 
 function readPersistedArticles(): { articles: Article[]; cachedAt: number } | null {
   try {
@@ -90,20 +96,51 @@ function writePersistedArticles(articles: Article[], cachedAt: number) {
   }
 }
 
+/**
+ * 真实实时数据服务实现（带多级内存 + localStorage 缓存，页面切换 0 延迟秒开）
+ */
 export class ApiDataService implements FootballDataService {
   private readonly fallback = new MockDataService()
   private readonly teamCache = new Map<string, Team>()
-  private readonly standingsCache = new Map<string, LeagueStandings>()
+  private readonly standingsCache = new Map<
+    string,
+    { data: LeagueStandings; at: number }
+  >()
+  private readonly matchesByDateCache = new Map<
+    string,
+    { data: Match[]; at: number }
+  >()
+  private readonly teamScheduleCache = new Map<
+    string,
+    { data: Match[]; at: number }
+  >()
+  private readonly matchDetailCache = new Map<
+    string,
+    { data: Match; at: number }
+  >()
+  private readonly teamNewsCache = new Map<
+    string,
+    { data: Article[]; at: number }
+  >()
+  private readonly extraArticlesById = new Map<string, Article>()
   private matchesCache: Match[] | null = null
   private articlesCache: Article[] | null = null
   private articlesCachedAt = 0
   private allTeamsLoaded = false
+  private teamsLoadingPromise: Promise<Team[]> | null = null
   private usingFallback = false
+
+  constructor() {
+    const persisted = readPersistedArticles()
+    if (persisted && persisted.articles.length > 0) {
+      this.articlesCache = persisted.articles
+      this.articlesCachedAt = persisted.cachedAt
+    }
+  }
 
   private mergeTeams(teams: Team[]) {
     for (const team of teams) {
       const existing = this.teamCache.get(team.id)
-      // 保留球队所属国内联赛 ID，防止欧冠/国家队赛程覆盖导致英超/西甲球队数变少
       if (
         existing &&
         DOMESTIC_LEAGUE_IDS.has(existing.leagueId) &&
@@ -119,39 +156,54 @@ export class ApiDataService implements FootballDataService {
     }
   }
 
+  peekCache() {
+    const matchesByDate: Record<string, Match[]> = {}
+    for (const [dk, entry] of this.matchesByDateCache.entries()) {
+      matchesByDate[dk] = entry.data
+    }
+    return {
+      leagues: [...LIVE_LEAGUES],
+      teams: Array.from(this.teamCache.values()),
+      articles: this.articlesCache ? [...this.articlesCache] : [],
+      matchesByDate,
+    }
+  }
+
   async getLeagues(): Promise<League[]> {
     if (this.usingFallback) {
       return this.fallback.getLeagues()
     }
-    if (this.matchesCache === null) {
-      await this.getMatches()
-    }
-    return this.usingFallback ? this.fallback.getLeagues() : [...LIVE_LEAGUES]
+    return [...LIVE_LEAGUES]
   }
 
   async getTeams(): Promise<Team[]> {
     if (this.usingFallback) {
       return this.fallback.getTeams()
     }
-    if (!this.allTeamsLoaded) {
-      await Promise.all([
-        this.getMatches(),
-        this.getStandings('eng.1'),
-        this.getStandings('esp.1'),
-        this.getStandings('ita.1'),
-        this.getStandings('ger.1'),
-        this.getStandings('fra.1'),
-        this.getStandings('chn.1'),
-        this.getStandings('uefa.champions'),
-      ])
-      if (!this.usingFallback) {
-        this.allTeamsLoaded = true
-      }
+    if (this.allTeamsLoaded) {
+      return Array.from(this.teamCache.values())
     }
-    if (this.usingFallback) {
-      return this.fallback.getTeams()
+    if (!this.teamsLoadingPromise) {
+      this.teamsLoadingPromise = (async () => {
+        await Promise.all([
+          this.getStandings('eng.1'),
+          this.getStandings('esp.1'),
+          this.getStandings('ita.1'),
+          this.getStandings('ger.1'),
+          this.getStandings('fra.1'),
+          this.getStandings('chn.1'),
+          this.getStandings('uefa.champions'),
+        ])
+        if (!this.usingFallback) {
+          this.allTeamsLoaded = true
+        }
+        this.teamsLoadingPromise = null
+        return this.usingFallback
+          ? this.fallback.getTeams()
+          : Array.from(this.teamCache.values())
+      })()
     }
-    return Array.from(this.teamCache.values())
+    return this.teamsLoadingPromise
   }
 
   async getArticles(forceRefresh = false): Promise<Article[]> {
@@ -175,9 +227,7 @@ export class ApiDataService implements FootballDataService {
       }
     }
 
-    const endpoint = forceRefresh
-      ? `/api/news?force=1&t=${now}`
-      : '/api/news'
+    const endpoint = forceRefresh ? `/api/news?force=1&t=${now}` : '/api/news'
     const data = await fetchApiJson<{ articles: Article[] }>(endpoint)
     if (!data || !Array.isArray(data.articles) || data.articles.length === 0) {
       if (this.articlesCache) return [...this.articlesCache]
@@ -195,18 +245,73 @@ export class ApiDataService implements FootballDataService {
     return [...data.articles]
   }
 
+  async getTeamNews(
+    teams: Array<{ id: string; name: string }>,
+  ): Promise<Article[]> {
+    if (teams.length === 0) return []
+    const cacheKey = teams
+      .map((t) => `${t.id}:${t.name}`)
+      .sort()
+      .join('|')
+    const now = Date.now()
+    const cached = this.teamNewsCache.get(cacheKey)
+    if (cached && now - cached.at < TEAM_NEWS_TTL_MS) {
+      return [...cached.data]
+    }
+
+    const param = encodeURIComponent(
+      teams
+        .slice(0, 6)
+        .map((t) => `${t.id}::${t.name}`)
+        .join(','),
+    )
+    const data = await fetchApiJson<{ articles: Article[] }>(
+      `/api/team-news?teams=${param}`,
+    )
+    if (!data || !Array.isArray(data.articles)) {
+      return cached ? [...cached.data] : []
+    }
+    for (const a of data.articles) {
+      this.extraArticlesById.set(a.id, a)
+    }
+    this.teamNewsCache.set(cacheKey, { data: data.articles, at: now })
+    return [...data.articles]
+  }
+
   async getArticleById(id: string): Promise<Article | null> {
+    const extra = this.extraArticlesById.get(id)
+    if (extra) return extra
     if (!this.articlesCache) {
       await this.getArticles()
     }
     const found = this.articlesCache?.find((a) => a.id === id)
     if (found) return found
+    // 回退检查本地主队历史归档，确保从“关注”页历史文章点进详情永不 404
+    try {
+      const raw = window.localStorage.getItem(
+        'nankantai:followed_news_archive_v1',
+      )
+      if (raw) {
+        const archive = JSON.parse(raw) as Record<string, Article[]>
+        for (const list of Object.values(archive)) {
+          const hit = list.find((a) => a.id === id)
+          if (hit) return hit
+        }
+      }
+    } catch {
+      // 忽略异常
+    }
     return this.fallback.getArticleById(id)
   }
 
-  private readonly matchesByDateCache = new Map<string, Match[]>()
-
   async getMatches(dateKey?: string): Promise<Match[]> {
+    const key = dateKey || '__today__'
+    const now = Date.now()
+    const cached = this.matchesByDateCache.get(key)
+    if (cached && now - cached.at < MATCHES_CACHE_TTL_MS) {
+      return [...cached.data]
+    }
+
     const query = dateKey ? `?date=${encodeURIComponent(dateKey)}` : ''
     const data = await fetchApiJson<{
       matches: Match[]
@@ -214,18 +319,14 @@ export class ApiDataService implements FootballDataService {
     }>(`/api/matches${query}`)
 
     if (!data || !Array.isArray(data.matches)) {
-      if (dateKey && this.matchesByDateCache.has(dateKey)) {
-        return [...(this.matchesByDateCache.get(dateKey) ?? [])]
-      }
+      if (cached) return [...cached.data]
       if (this.matchesCache) return [...this.matchesCache]
       this.usingFallback = true
       return this.fallback.getMatches(dateKey)
     }
 
     this.usingFallback = false
-    if (dateKey) {
-      this.matchesByDateCache.set(dateKey, data.matches)
-    }
+    this.matchesByDateCache.set(key, { data: data.matches, at: now })
     this.matchesCache = data.matches
     if (Array.isArray(data.teams)) {
       this.mergeTeams(data.teams)
@@ -238,6 +339,13 @@ export class ApiDataService implements FootballDataService {
     if (this.usingFallback) {
       return this.fallback.getTeamSchedule(teamIds)
     }
+    const cacheKey = [...teamIds].sort().join(',')
+    const now = Date.now()
+    const cached = this.teamScheduleCache.get(cacheKey)
+    if (cached && now - cached.at < MATCHES_CACHE_TTL_MS) {
+      return [...cached.data]
+    }
+
     const query = encodeURIComponent(teamIds.join(','))
     const data = await fetchApiJson<{
       matches: Match[]
@@ -245,16 +353,24 @@ export class ApiDataService implements FootballDataService {
     }>(`/api/team-schedule?ids=${query}`)
 
     if (!data || !Array.isArray(data.matches)) {
-      return this.fallback.getTeamSchedule(teamIds)
+      return cached ? [...cached.data] : this.fallback.getTeamSchedule(teamIds)
     }
     if (Array.isArray(data.teams)) {
       this.mergeTeams(data.teams)
+    }
+    if (data.matches.length > 0) {
+      this.teamScheduleCache.set(cacheKey, { data: data.matches, at: now })
     }
     return [...data.matches]
   }
 
   async getMatchById(id: string): Promise<Match | null> {
-    // 实时单场详情接口：包含双方首发/替补阵容和比赛实时事件
+    const now = Date.now()
+    const cached = this.matchDetailCache.get(id)
+    if (cached && now - cached.at < MATCH_DETAIL_TTL_MS) {
+      return cached.data
+    }
+
     if (id.includes('__')) {
       const detail = await fetchApiJson<{ match: Match; teams: Team[] }>(
         `/api/match?id=${encodeURIComponent(id)}`,
@@ -263,6 +379,7 @@ export class ApiDataService implements FootballDataService {
         if (Array.isArray(detail.teams)) {
           this.mergeTeams(detail.teams)
         }
+        this.matchDetailCache.set(id, { data: detail.match, at: now })
         return detail.match
       }
     }
@@ -280,9 +397,10 @@ export class ApiDataService implements FootballDataService {
       return this.fallback.getStandings(leagueId)
     }
     const targetLeague = leagueId || 'eng.1'
+    const now = Date.now()
     const cached = this.standingsCache.get(targetLeague)
-    if (cached) {
-      return [cached]
+    if (cached && now - cached.at < STANDINGS_CACHE_TTL_MS) {
+      return [cached.data]
     }
 
     const data = await fetchApiJson<{
@@ -291,6 +409,7 @@ export class ApiDataService implements FootballDataService {
     }>(`/api/standings?league=${encodeURIComponent(targetLeague)}`)
 
     if (!data || !data.standing) {
+      if (cached) return [cached.data]
       if (this.standingsCache.size === 0) {
         this.usingFallback = true
         return this.fallback.getStandings(leagueId)
@@ -298,7 +417,7 @@ export class ApiDataService implements FootballDataService {
       return []
     }
 
-    this.standingsCache.set(targetLeague, data.standing)
+    this.standingsCache.set(targetLeague, { data: data.standing, at: now })
     if (Array.isArray(data.teams)) {
       this.mergeTeams(data.teams)
     }

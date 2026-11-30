@@ -158,9 +158,17 @@ export function MatchesPage() {
   const { followedTeamIds } = useFollowedTeams()
   const todayKey = useMemo(() => getTodayDateKey(), [])
 
-  const [leagues, setLeagues] = useState<League[]>([])
-  const [teams, setTeams] = useState<Team[]>([])
-  const [matchesByDate, setMatchesByDate] = useState<Record<string, Match[]>>({})
+  const initialCache = useMemo(
+    () => footballDataService.peekCache?.() ?? null,
+    [],
+  )
+  const [leagues, setLeagues] = useState<League[]>(
+    () => initialCache?.leagues ?? [],
+  )
+  const [teams, setTeams] = useState<Team[]>(() => initialCache?.teams ?? [])
+  const [matchesByDate, setMatchesByDate] = useState<Record<string, Match[]>>(
+    () => initialCache?.matchesByDate ?? {},
+  )
   /** 已加载到时间流里的连续日期范围（相对 anchorDate，默认 0..6 即今天+未来一周） */
   const [anchorDate, setAnchorDate] = useState<string>(todayKey)
   const [pastLoadedDays, setPastLoadedDays] = useState<number>(0)
@@ -170,7 +178,9 @@ export function MatchesPage() {
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>('all')
   const [scope, setScope] = useState<MatchScope>('hot')
   const [searchText, setSearchText] = useState('')
-  const [loadingInitial, setLoadingInitial] = useState(true)
+  const [loadingInitial, setLoadingInitial] = useState(
+    () => !initialCache?.matchesByDate[todayKey],
+  )
   const [loadingPast, setLoadingPast] = useState(false)
   const [loadingFuture, setLoadingFuture] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -225,25 +235,32 @@ export function MatchesPage() {
     })
   }, [])
 
-  // 首次进入：优先加载「今天 + 未来 6 天」（今天及未来一周）
+  // 首次进入：先极速加载「当天」立即渲染，随后静默后台补齐未来 6 天，极大加快页面切换与首屏速度
   useEffect(() => {
     let cancelled = false
     const init = async () => {
-      setLoadingInitial(true)
+      const hasAnchor = Boolean(loadedDatesRef.current.has(anchorDate))
+      if (!hasAnchor && !matchesByDate[anchorDate]) {
+        setLoadingInitial(true)
+      }
       setError(null)
       try {
-        const initialDates = buildDateRange(anchorDate, 0, 6)
-        await fetchDatesBatch(initialDates)
-      } catch {
-        if (!cancelled) setError('赛程加载失败，请稍后重试')
-      } finally {
+        await fetchDatesBatch([anchorDate])
         if (!cancelled) setLoadingInitial(false)
+        const restDates = buildDateRange(anchorDate, 1, 6)
+        await fetchDatesBatch(restDates)
+      } catch {
+        if (!cancelled) {
+          setError('赛程加载失败，请稍后重试')
+          setLoadingInitial(false)
+        }
       }
     }
     void init()
     return () => {
       cancelled = true
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchorDate, fetchDatesBatch])
 
   // 切换到「主队比赛」时加载已关注主队上下一个月的全部比赛

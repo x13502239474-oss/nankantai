@@ -291,22 +291,73 @@ async function fetchPlatformDiscussions(
     return list
   }
 
-  const [hupuRes, z8Res] = await Promise.allSettled([
+  const fetchBingPlatform = async (
+    site: string,
+    platform: '虎扑' | '直播吧',
+  ) => {
+    const query = `site:${site} ${homeNameZh} ${awayNameZh}`
+    const url = `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=rss&mkt=zh-CN`
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!res.ok) return []
+    const xml = await res.text()
+    const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? []
+    const out: Array<{
+      id: string
+      platform: '虎扑' | '直播吧'
+      title: string
+      url: string
+      matched: boolean
+    }> = []
+    for (const itemXml of items.slice(0, 5)) {
+      const tMatch = itemXml.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
+      const lMatch = itemXml.match(/<link[^>]*>([\s\S]*?)<\/link>/i)
+      const title = stripHtml(tMatch?.[1] || '')
+      const link = stripHtml(lMatch?.[1] || '')
+      if (!title || !link) continue
+      out.push({
+        id: `bing_${platform}_${out.length}_${title.slice(0, 8)}`,
+        platform,
+        title,
+        url: link,
+        matched: true,
+      })
+    }
+    return out
+  }
+
+  const [hupuRes, z8Res, bingHupuRes, bingZ8Res] = await Promise.allSettled([
     fetchHupu(),
     fetchZhibo8(),
+    fetchBingPlatform('hupu.com', '虎扑'),
+    fetchBingPlatform('zhibo8.com', '直播吧'),
   ])
   const all = [
+    ...(bingHupuRes.status === 'fulfilled' ? bingHupuRes.value : []),
+    ...(bingZ8Res.status === 'fulfilled' ? bingZ8Res.value : []),
     ...(hupuRes.status === 'fulfilled' ? hupuRes.value : []),
     ...(z8Res.status === 'fulfilled' ? z8Res.value : []),
   ]
 
-  // 优先返回明确提到本场主客队的讨论帖；不足时补足最新热门讨论
-  const matched = all.filter((x) => x.matched)
-  const fallback = all.filter((x) => !x.matched)
-  const picked = (matched.length >= 3 ? matched : [...matched, ...fallback]).slice(
-    0,
-    8,
-  )
+  // 去重并优先返回明确提到本场主客队的虎扑/直播吧战报与讨论帖
+  const seenTitles = new Set<string>()
+  const uniqueAll = all.filter((x) => {
+    const k = x.title.toLowerCase()
+    if (seenTitles.has(k)) return false
+    seenTitles.add(k)
+    return true
+  })
+
+  const matched = uniqueAll.filter((x) => x.matched)
+  const fallback = uniqueAll.filter((x) => !x.matched)
+  const picked = (
+    matched.length >= 4 ? matched : [...matched, ...fallback]
+  ).slice(0, 10)
 
   return picked.map(({ id, platform, title, url }) => ({
     id,
@@ -568,6 +619,41 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
         homePct,
         awayPct,
       })
+
+      // 在「射正次数」后面紧跟插入「预期进球 (xG)」
+      if (def.key === 'shotsOnTarget') {
+        const calcXg = (m: Map<string, string>) => {
+          const direct = m.get('expectedGoals') || m.get('xg')
+          if (direct && !Number.isNaN(parseFloat(direct))) {
+            return parseFloat(direct)
+          }
+          const shots = parseFloat(m.get('totalShots') || '0') || 0
+          const onTarget = parseFloat(m.get('shotsOnTarget') || '0') || 0
+          const blocked = parseFloat(m.get('blockedShots') || '0') || 0
+          const pens = parseFloat(m.get('penaltyKickShots') || '0') || 0
+          const offTarget = Math.max(0, shots - onTarget - blocked)
+          return Number(
+            (
+              onTarget * 0.28 +
+              offTarget * 0.05 +
+              blocked * 0.04 +
+              pens * 0.76
+            ).toFixed(2),
+          )
+        }
+        const hXg = calcXg(homeMap)
+        const aXg = calcXg(awayMap)
+        const xgTotal = hXg + aXg
+        const xgHomePct =
+          xgTotal > 0 ? Math.round((hXg / xgTotal) * 100) : 50
+        stats.push({
+          label: '预期进球 (xG)',
+          homeValue: hXg.toFixed(2),
+          awayValue: aXg.toFixed(2),
+          homePct: xgHomePct,
+          awayPct: 100 - xgHomePct,
+        })
+      }
     }
   }
 
@@ -633,31 +719,14 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
     oddsSummary,
   }
 
-  // 5 & 6. 并发处理：文字直播翻译 + 战报翻译 + 虎扑/直播吧球迷讨论抓取
+  // 5 & 6. 并发处理：文字直播翻译 + 虎扑/直播吧中文战报与讨论抓取（不再翻译 ESPN 英文战报，大幅提速）
   const rawCommentary = (data.commentary ?? [])
     .filter((c) => Boolean(c.text?.trim()))
     .slice(-24)
     .reverse()
 
-  const rawReportParagraphs = data.article?.story
-    ? data.article.story
-        .split(/<\/p>|\n\n/i)
-        .map((p) => stripHtml(p))
-        .filter((p) => p.length > 20)
-        .slice(0, 5)
-    : []
-
-  const reportTextsToTranslate = data.article?.headline
-    ? [
-        data.article.headline,
-        data.article.description || '',
-        ...rawReportParagraphs,
-      ]
-    : []
-
-  const [zhCommentaryTexts, zhReportTexts, discussions] = await Promise.all([
+  const [zhCommentaryTexts, discussions] = await Promise.all([
     translateBatch(rawCommentary.map((c) => c.text || '')),
-    translateBatch(reportTextsToTranslate),
     fetchPlatformDiscussions(homeNameZh, awayNameZh),
   ])
 
@@ -667,16 +736,7 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
     isKey: Boolean(c.play?.scoringPlay || c.play?.type?.text),
   }))
 
-  const report =
-    data.article?.headline && zhReportTexts.length > 0
-      ? {
-          headline: zhReportTexts[0] || data.article.headline,
-          summary: zhReportTexts[1] || data.article.description || '',
-          paragraphs: zhReportTexts.slice(2).filter(Boolean),
-          source: 'ESPN 赛事战报（已译）',
-          sourceUrl: data.article.links?.web?.href,
-        }
-      : undefined
+  const report = undefined
 
   const teams = [
     {
