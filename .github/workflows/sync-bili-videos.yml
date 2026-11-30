@@ -1,0 +1,45 @@
+name: Sync Bilibili Football Videos
+
+on:
+  schedule:
+    - cron: '0 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch Bilibili football creator videos
+        run: node scripts/sync-bili-videos.mjs /tmp/bili-videos.json
+
+      - name: Push to orphan bili-data branch
+        run: |
+          COUNT=$(node -e "const d=JSON.parse(require('fs').readFileSync('/tmp/bili-videos.json','utf8')); console.log((d.articles||[]).length)")
+          echo "Fetched count: $COUNT"
+          if [ "$COUNT" -lt 3 ]; then
+            echo "Skip push because fetched count is too small"
+            exit 0
+          fi
+          mkdir -p /tmp/bili-branch
+          cp /tmp/bili-videos.json /tmp/bili-branch/bili-videos.json
+          cd /tmp/bili-branch
+          git init
+          git checkout -b bili-data
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add bili-videos.json
+          git commit -m "chore: sync bilibili football videos ($COUNT)"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" bili-data:bili-data
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
