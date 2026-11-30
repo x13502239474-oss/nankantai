@@ -62,11 +62,11 @@ async function fetchSingleTeamSchedule(rawEspnId: string) {
   const [pastRes, futureRes] = await Promise.allSettled([
     fetch(baseUrl, {
       headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nankantai/1.0)' },
-      signal: AbortSignal.timeout(5500),
+      signal: AbortSignal.timeout(8000),
     }),
     fetch(`${baseUrl}?fixture=true`, {
       headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nankantai/1.0)' },
-      signal: AbortSignal.timeout(5500),
+      signal: AbortSignal.timeout(8000),
     }),
   ])
 
@@ -94,9 +94,10 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
   }
 
   const nowMs = Date.now()
-  const monthMs = 31 * 24 * 60 * 60 * 1000
-  const minMs = nowMs - monthMs
-  const maxMs = nowMs + monthMs
+  // 覆盖过去 62 天 ~ 未来 62 天（前后各两个月）
+  const rangeMs = 62 * 24 * 60 * 60 * 1000
+  const minMs = nowMs - rangeMs
+  const maxMs = nowMs + rangeMs
 
   const results = await Promise.allSettled(
     rawIds.map((id) => fetchSingleTeamSchedule(id.replace(/^espn_/, ''))),
@@ -228,7 +229,9 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
     { matches, teams },
     {
       headers: {
-        'Cache-Control': 'public, max-age=180, s-maxage=180',
+        // 空结果不缓存，避免偶发上游抖动被边缘缓存锁住
+        'Cache-Control':
+          matches.length > 0 ? 'public, max-age=180, s-maxage=180' : 'no-store',
       },
     },
   )

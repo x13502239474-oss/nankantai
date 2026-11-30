@@ -489,6 +489,19 @@ export function MatchesPage() {
     )
   }, [homeTeamMatches, selectedHomeTeamId])
 
+  const homeUpcomingMatches = useMemo(
+    () => filteredHomeTeamMatches.filter((m) => m.status !== 'finished'),
+    [filteredHomeTeamMatches],
+  )
+
+  const homePastMatches = useMemo(
+    () =>
+      filteredHomeTeamMatches
+        .filter((m) => m.status === 'finished')
+        .reverse(),
+    [filteredHomeTeamMatches],
+  )
+
   const displayedHomeTeamMatches = useMemo(
     () =>
       homeRangeMode === 'recent3'
@@ -674,7 +687,8 @@ export function MatchesPage() {
                     className={`home-range-btn${homeRangeMode === 'month' ? ' active' : ''}`}
                     onClick={() => setHomeRangeMode('month')}
                   >
-                    上下一个月全部（{filteredHomeTeamMatches.length} 场）
+                    前后全部（未来 {homeUpcomingMatches.length} · 过往{' '}
+                    {homePastMatches.length}）
                   </button>
                 </div>
 
@@ -708,77 +722,243 @@ export function MatchesPage() {
                   !homeTeamError &&
                   displayedHomeTeamMatches.length > 0 && (
                     <>
-                      <div className="match-list">
-                        {displayedHomeTeamMatches.map((match) => {
-                          const home = teamMap.get(match.homeTeamId)
-                          const away = teamMap.get(match.awayTeamId)
-                          const homeName = home?.name ?? match.homeTeamId
-                          const awayName = away?.name ?? match.awayTeamId
-                          const lName =
-                            leagueMap.get(match.leagueId) ?? match.leagueId
+                      {homeRangeMode === 'recent3' ? (
+                        <div className="match-list">
+                          {displayedHomeTeamMatches.map((match) => {
+                            const home = teamMap.get(match.homeTeamId)
+                            const away = teamMap.get(match.awayTeamId)
+                            const homeName = home?.name ?? match.homeTeamId
+                            const awayName = away?.name ?? match.awayTeamId
+                            const lName =
+                              leagueMap.get(match.leagueId) ?? match.leagueId
 
-                          return (
-                            <Link
-                              key={match.id}
-                              to={`/matches/${match.id}`}
-                              className="match-card match-card--with-time"
-                            >
-                              <div className="match-card-meta">
-                                <span className="match-bj-time">
-                                  {lName} · {formatMonthDayTime(match.kickoff)}
-                                </span>
-                                {match.status === 'live' ? (
-                                  <span className="match-status match-status--live">
-                                    {match.statusDetail
-                                      ? `进行中 ${match.statusDetail}`
-                                      : '进行中'}
+                            return (
+                              <Link
+                                key={match.id}
+                                to={`/matches/${match.id}`}
+                                className="match-card match-card--with-time"
+                              >
+                                <div className="match-card-meta">
+                                  <span className="match-bj-time">
+                                    {lName} · {formatMonthDayTime(match.kickoff)}
                                   </span>
-                                ) : match.status === 'finished' ? (
-                                  <span className="match-status">已结束</span>
-                                ) : (
-                                  <span className="match-status">未开始</span>
-                                )}
-                              </div>
-
-                              <div className="match-card-body">
-                                <div className="match-team match-team--home">
-                                  <span className="match-team-name">
-                                    {homeName}
-                                  </span>
-                                  <TeamBadge
-                                    teamId={match.homeTeamId}
-                                    teamName={homeName}
-                                    size="sm"
-                                  />
-                                </div>
-
-                                <div className="match-center">
-                                  {match.status === 'scheduled' ? (
-                                    <span className="match-vs">VS</span>
-                                  ) : (
-                                    <span
-                                      className={`match-score${match.status === 'live' ? ' match-score--live' : ''}`}
-                                    >
-                                      {match.homeScore} - {match.awayScore}
+                                  {match.status === 'live' ? (
+                                    <span className="match-status match-status--live">
+                                      {match.statusDetail
+                                        ? `进行中 ${match.statusDetail}`
+                                        : '进行中'}
                                     </span>
+                                  ) : match.status === 'finished' ? (
+                                    <span className="match-status">已结束</span>
+                                  ) : (
+                                    <span className="match-status">未开始</span>
                                   )}
                                 </div>
 
-                                <div className="match-team match-team--away">
-                                  <TeamBadge
-                                    teamId={match.awayTeamId}
-                                    teamName={awayName}
-                                    size="sm"
-                                  />
-                                  <span className="match-team-name">
-                                    {awayName}
-                                  </span>
+                                <div className="match-card-body">
+                                  <div className="match-team match-team--home">
+                                    <span className="match-team-name">
+                                      {homeName}
+                                    </span>
+                                    <TeamBadge
+                                      teamId={match.homeTeamId}
+                                      teamName={homeName}
+                                      size="sm"
+                                    />
+                                  </div>
+
+                                  <div className="match-center">
+                                    {match.status === 'scheduled' ? (
+                                      <span className="match-vs">VS</span>
+                                    ) : (
+                                      <span
+                                        className={`match-score${match.status === 'live' ? ' match-score--live' : ''}`}
+                                      >
+                                        {match.homeScore} - {match.awayScore}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="match-team match-team--away">
+                                    <TeamBadge
+                                      teamId={match.awayTeamId}
+                                      teamName={awayName}
+                                      size="sm"
+                                    />
+                                    <span className="match-team-name">
+                                      {awayName}
+                                    </span>
+                                  </div>
                                 </div>
+                              </Link>
+                            )
+                          })}
+                        </div>
+                      ) : (
+                        <>
+                          {homeUpcomingMatches.length > 0 && (
+                            <div className="league-group">
+                              <div className="league-group-head">
+                                <h2 className="league-group-title league-group-title--today">
+                                  即将开赛（未来赛程）
+                                </h2>
+                                <span className="league-group-count">
+                                  {homeUpcomingMatches.length} 场
+                                </span>
                               </div>
-                            </Link>
-                          )
-                        })}
-                      </div>
+                              <div className="match-list">
+                                {homeUpcomingMatches.map((match) => {
+                                  const home = teamMap.get(match.homeTeamId)
+                                  const away = teamMap.get(match.awayTeamId)
+                                  const homeName =
+                                    home?.name ?? match.homeTeamId
+                                  const awayName =
+                                    away?.name ?? match.awayTeamId
+                                  const lName =
+                                    leagueMap.get(match.leagueId) ??
+                                    match.leagueId
+
+                                  return (
+                                    <Link
+                                      key={match.id}
+                                      to={`/matches/${match.id}`}
+                                      className="match-card match-card--with-time"
+                                    >
+                                      <div className="match-card-meta">
+                                        <span className="match-bj-time">
+                                          {lName} ·{' '}
+                                          {formatMonthDayTime(match.kickoff)}
+                                        </span>
+                                        {match.status === 'live' ? (
+                                          <span className="match-status match-status--live">
+                                            {match.statusDetail
+                                              ? `进行中 ${match.statusDetail}`
+                                              : '进行中'}
+                                          </span>
+                                        ) : (
+                                          <span className="match-status">
+                                            未开始
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div className="match-card-body">
+                                        <div className="match-team match-team--home">
+                                          <span className="match-team-name">
+                                            {homeName}
+                                          </span>
+                                          <TeamBadge
+                                            teamId={match.homeTeamId}
+                                            teamName={homeName}
+                                            size="sm"
+                                          />
+                                        </div>
+
+                                        <div className="match-center">
+                                          {match.status === 'scheduled' ? (
+                                            <span className="match-vs">VS</span>
+                                          ) : (
+                                            <span className="match-score match-score--live">
+                                              {match.homeScore} -{' '}
+                                              {match.awayScore}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <div className="match-team match-team--away">
+                                          <TeamBadge
+                                            teamId={match.awayTeamId}
+                                            teamName={awayName}
+                                            size="sm"
+                                          />
+                                          <span className="match-team-name">
+                                            {awayName}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </Link>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {homePastMatches.length > 0 && (
+                            <div className="league-group">
+                              <div className="league-group-head">
+                                <h2 className="league-group-title">
+                                  过往战绩（最近完赛在前）
+                                </h2>
+                                <span className="league-group-count">
+                                  {homePastMatches.length} 场
+                                </span>
+                              </div>
+                              <div className="match-list">
+                                {homePastMatches.map((match) => {
+                                  const home = teamMap.get(match.homeTeamId)
+                                  const away = teamMap.get(match.awayTeamId)
+                                  const homeName =
+                                    home?.name ?? match.homeTeamId
+                                  const awayName =
+                                    away?.name ?? match.awayTeamId
+                                  const lName =
+                                    leagueMap.get(match.leagueId) ??
+                                    match.leagueId
+
+                                  return (
+                                    <Link
+                                      key={match.id}
+                                      to={`/matches/${match.id}`}
+                                      className="match-card match-card--with-time"
+                                    >
+                                      <div className="match-card-meta">
+                                        <span className="match-bj-time">
+                                          {lName} ·{' '}
+                                          {formatMonthDayTime(match.kickoff)}
+                                        </span>
+                                        <span className="match-status">
+                                          已结束
+                                        </span>
+                                      </div>
+
+                                      <div className="match-card-body">
+                                        <div className="match-team match-team--home">
+                                          <span className="match-team-name">
+                                            {homeName}
+                                          </span>
+                                          <TeamBadge
+                                            teamId={match.homeTeamId}
+                                            teamName={homeName}
+                                            size="sm"
+                                          />
+                                        </div>
+
+                                        <div className="match-center">
+                                          <span className="match-score">
+                                            {match.homeScore} -{' '}
+                                            {match.awayScore}
+                                          </span>
+                                        </div>
+
+                                        <div className="match-team match-team--away">
+                                          <TeamBadge
+                                            teamId={match.awayTeamId}
+                                            teamName={awayName}
+                                            size="sm"
+                                          />
+                                          <span className="match-team-name">
+                                            {awayName}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </Link>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
 
                       {homeRangeMode === 'recent3' &&
                         filteredHomeTeamMatches.length > 3 && (
@@ -787,8 +967,9 @@ export function MatchesPage() {
                             className="load-more-days-btn load-more-days-btn--bottom"
                             onClick={() => setHomeRangeMode('month')}
                           >
-                            展开主队上下一个月全部赛程（共{' '}
-                            {filteredHomeTeamMatches.length} 场）↓
+                            展开主队前后全部赛程（未来{' '}
+                            {homeUpcomingMatches.length} 场 · 过往{' '}
+                            {homePastMatches.length} 场）↓
                           </button>
                         )}
                     </>
