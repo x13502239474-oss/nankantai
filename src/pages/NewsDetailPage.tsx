@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { StateMessage } from '../components/StateMessage'
+import { recordBrowseHistory } from '../hooks/useBrowseHistory'
 import { footballDataService } from '../services'
 import type { Article, Team } from '../types/football'
 import { formatDateTime, formatRelativeTime } from '../utils/time'
@@ -54,6 +55,14 @@ export function NewsDetailPage() {
       setArticle(foundArticle)
       setAllArticles(articles)
       setTeamMap(new Map(teams.map((t) => [t.id, t])))
+      if (foundArticle) {
+        recordBrowseHistory({
+          type: 'news',
+          id: foundArticle.id,
+          title: foundArticle.title,
+          subtitle: `${foundArticle.source} · ${foundArticle.tag}`,
+        })
+      }
     } catch {
       setError('资讯详情加载失败，请稍后重试')
     } finally {

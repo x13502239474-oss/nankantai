@@ -1,79 +1,241 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { StateMessage } from '../components/StateMessage'
 import { useFollowedTeams } from '../hooks/useFollowedTeams'
 import { footballDataService } from '../services'
-import type { Article } from '../types/football'
+import type { Article, ArticleRegion } from '../types/football'
 import { formatRelativeTime } from '../utils/time'
 import './NewsPage.css'
 
-type FeedFilter = 'all' | 'following'
+type FeedTab = 'all' | 'domestic' | 'international' | 'following'
 
-/** 资讯列表页：按发布时间倒序展示足球资讯，支持“全部 / 关注”切换 */
+const DOMESTIC_SOURCES = new Set(['虎扑足球', '直播吧'])
+const TAB_STORAGE_KEY = 'nankantai:news_tab'
+const AUTO_REFRESH_MS = 30 * 60 * 1000
+const PULL_THRESHOLD = 64
+
+function getArticleRegion(article: Article): ArticleRegion {
+  if (article.region) return article.region
+  return DOMESTIC_SOURCES.has(article.source) ? 'domestic' : 'international'
+}
+
+function readInitialTab(): FeedTab {
+  try {
+    const saved = window.sessionStorage.getItem(TAB_STORAGE_KEY)
+    if (
+      saved === 'all' ||
+      saved === 'domestic' ||
+      saved === 'international' ||
+      saved === 'following'
+    ) {
+      return saved
+    }
+  } catch {
+    // 忽略 sessionStorage 异常
+  }
+  return 'all'
+}
+
+function formatClock(ts: number): string {
+  const d = new Date(ts)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** 资讯列表页：30 分钟缓存秒开 + 下拉手动刷新最新 + 国际/国内/关注分板块 */
 export function NewsPage() {
   const navigate = useNavigate()
   const { followedTeamIds } = useFollowedTeams()
   const [articles, setArticles] = useState<Article[]>([])
-  const [filter, setFilter] = useState<FeedFilter>('all')
+  const [activeTab, setActiveTab] = useState<FeedTab>(readInitialTab)
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<number>(() => Date.now())
 
-  const loadArticles = useCallback(async () => {
-    setLoading(true)
+  // 下拉刷新手势状态
+  const touchStartYRef = useRef<number | null>(null)
+  const [pullDistance, setPullDistance] = useState(0)
+
+  const handleSelectTab = (tab: FeedTab) => {
+    setActiveTab(tab)
+    try {
+      window.sessionStorage.setItem(TAB_STORAGE_KEY, tab)
+    } catch {
+      // 忽略异常
+    }
+  }
+
+  const loadArticles = useCallback(async (forceRefresh = false) => {
+    if (forceRefresh) {
+      setRefreshing(true)
+    }
     setError(null)
     try {
-      const data = await footballDataService.getArticles()
+      const data = await footballDataService.getArticles(forceRefresh)
       const sorted = [...data].sort(
         (a, b) =>
           new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
       )
       setArticles(sorted)
+      setLastUpdated(Date.now())
     } catch {
       setError('资讯加载失败，请稍后重试')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }, [])
 
   useEffect(() => {
-    void loadArticles()
+    void loadArticles(false)
+    const timer = window.setInterval(() => {
+      void loadArticles(false)
+    }, AUTO_REFRESH_MS)
+    return () => window.clearInterval(timer)
   }, [loadArticles])
 
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (window.scrollY <= 0 && !refreshing) {
+      touchStartYRef.current = e.touches[0]?.clientY ?? null
+    } else {
+      touchStartYRef.current = null
+    }
+  }
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null || refreshing) return
+    const currentY = e.touches[0]?.clientY ?? touchStartYRef.current
+    const delta = currentY - touchStartYRef.current
+    if (delta > 0 && window.scrollY <= 0) {
+      // 阻尼拉动效果，最大 96px
+      setPullDistance(Math.min(96, Math.round(delta * 0.45)))
+    } else {
+      setPullDistance(0)
+    }
+  }
+
+  const handleTouchEnd = () => {
+    if (touchStartYRef.current === null) return
+    touchStartYRef.current = null
+    if (pullDistance >= PULL_THRESHOLD && !refreshing) {
+      setPullDistance(0)
+      void loadArticles(true)
+    } else {
+      setPullDistance(0)
+    }
+  }
+
   const visibleArticles = useMemo(() => {
-    if (filter === 'all') return articles
+    if (activeTab === 'all') return articles
+    if (activeTab === 'domestic') {
+      return articles.filter((a) => getArticleRegion(a) === 'domestic')
+    }
+    if (activeTab === 'international') {
+      return articles.filter((a) => getArticleRegion(a) === 'international')
+    }
     const followedSet = new Set(followedTeamIds)
     return articles.filter((article) =>
       article.relatedTeamIds.some((teamId) => followedSet.has(teamId)),
     )
-  }, [articles, filter, followedTeamIds])
+  }, [articles, activeTab, followedTeamIds])
+
+  const counts = useMemo(() => {
+    let domestic = 0
+    let international = 0
+    for (const a of articles) {
+      if (getArticleRegion(a) === 'domestic') domestic += 1
+      else international += 1
+    }
+    return { domestic, international }
+  }, [articles])
+
+  const pullHint = refreshing
+    ? '正在刷新最新资讯...'
+    : pullDistance >= PULL_THRESHOLD
+      ? '松手立即刷新'
+      : '下拉刷新最新资讯'
 
   return (
-    <section>
-      <header className="page-header">
-        <h1 className="page-title">南看台</h1>
-        <div className="segment-control" role="tablist" aria-label="资讯范围">
+    <section
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
+      <header className="page-header news-header">
+        <div className="news-header-top">
+          <h1 className="page-title">南看台</h1>
+          <button
+            type="button"
+            className="news-refresh-btn"
+            onClick={() => void loadArticles(true)}
+            disabled={refreshing}
+            aria-label="刷新最新资讯"
+          >
+            <span className={refreshing ? 'spin-icon' : ''}>↻</span>
+            <span>{refreshing ? '刷新中' : '刷新'}</span>
+          </button>
+        </div>
+
+        <div className="news-tabs" role="tablist" aria-label="资讯板块">
           <button
             type="button"
             role="tab"
-            aria-selected={filter === 'all'}
-            className={`segment-btn${filter === 'all' ? ' active' : ''}`}
-            onClick={() => setFilter('all')}
+            aria-selected={activeTab === 'all'}
+            className={`news-tab-btn${activeTab === 'all' ? ' active' : ''}`}
+            onClick={() => handleSelectTab('all')}
           >
             全部
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={filter === 'following'}
-            className={`segment-btn${filter === 'following' ? ' active' : ''}`}
-            onClick={() => setFilter('following')}
+            aria-selected={activeTab === 'domestic'}
+            className={`news-tab-btn${activeTab === 'domestic' ? ' active' : ''}`}
+            onClick={() => handleSelectTab('domestic')}
+          >
+            国内{counts.domestic > 0 ? ` (${counts.domestic})` : ''}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'international'}
+            className={`news-tab-btn${activeTab === 'international' ? ' active' : ''}`}
+            onClick={() => handleSelectTab('international')}
+          >
+            国际{counts.international > 0 ? ` (${counts.international})` : ''}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'following'}
+            className={`news-tab-btn${activeTab === 'following' ? ' active' : ''}`}
+            onClick={() => handleSelectTab('following')}
           >
             关注
           </button>
         </div>
       </header>
 
+      {(pullDistance > 0 || refreshing) && (
+        <div
+          className="pull-refresh-indicator"
+          style={{ height: refreshing ? 40 : Math.max(28, pullDistance) }}
+        >
+          <span>{pullHint}</span>
+        </div>
+      )}
+
       <div className="page-content">
+        {!loading && !error && articles.length > 0 && (
+          <div className="news-status-bar">
+            <span>
+              更新于 {formatClock(lastUpdated)} · 每 30 分钟自动更新
+            </span>
+            <span>下拉刷新最新</span>
+          </div>
+        )}
+
         {loading && <StateMessage type="loading" title="正在加载资讯..." />}
 
         {!loading && error && (
@@ -81,61 +243,72 @@ export function NewsPage() {
             type="error"
             title={error}
             actionLabel="重新加载"
-            onAction={loadArticles}
-          />
-        )}
-
-        {!loading && !error && filter === 'following' && followedTeamIds.length === 0 && (
-          <StateMessage
-            type="empty"
-            title="你还没有关注任何球队"
-            description="关注喜欢的球队后，这里会只显示相关资讯"
-            actionLabel="去关注球队"
-            onAction={() => navigate('/me')}
+            onAction={() => void loadArticles(true)}
           />
         )}
 
         {!loading &&
           !error &&
-          !(filter === 'following' && followedTeamIds.length === 0) &&
+          activeTab === 'following' &&
+          followedTeamIds.length === 0 && (
+            <StateMessage
+              type="empty"
+              title="你还没有关注任何球队"
+              description="在“我的”页面关注主队后，这里会汇总相关资讯"
+              actionLabel="去关注主队"
+              onAction={() => navigate('/me')}
+            />
+          )}
+
+        {!loading &&
+          !error &&
+          !(activeTab === 'following' && followedTeamIds.length === 0) &&
           visibleArticles.length === 0 && (
             <StateMessage
               type="empty"
               title="暂无相关资讯"
               description={
-                filter === 'following'
+                activeTab === 'following'
                   ? '已关注的球队近期暂无新资讯，可以切回“全部”看看'
-                  : '稍后再来看看最新足球动态'
+                  : '下拉刷新试试获取最新足球动态'
               }
             />
           )}
 
         {!loading && !error && visibleArticles.length > 0 && (
           <div className="news-list">
-            {visibleArticles.map((article) => (
-              <Link
-                key={article.id}
-                to={`/news/${article.id}`}
-                className="news-card"
-              >
-                <h2 className="news-card-title">{article.title}</h2>
-                <p className="news-card-summary">{article.summary}</p>
-                <div className="news-card-meta">
-                  <div className="news-meta-left">
-                    {article.mediaType === 'video' && (
-                      <span className="news-video-badge">▶ 视频</span>
-                    )}
-                    <span className="news-tag" data-tag={article.tag}>
-                      {article.tag}
-                    </span>
-                    <span>{article.source}</span>
+            {visibleArticles.map((article) => {
+              const region = getArticleRegion(article)
+              return (
+                <Link
+                  key={article.id}
+                  to={`/news/${article.id}`}
+                  className="news-card"
+                >
+                  <h2 className="news-card-title">{article.title}</h2>
+                  <p className="news-card-summary">{article.summary}</p>
+                  <div className="news-card-meta">
+                    <div className="news-meta-left">
+                      <span
+                        className={`news-region-badge news-region-badge--${region}`}
+                      >
+                        {region === 'domestic' ? '国内' : '国际'}
+                      </span>
+                      <span className="news-source-pill">{article.source}</span>
+                      {article.mediaType === 'video' && (
+                        <span className="news-video-badge">▶ 视频</span>
+                      )}
+                      <span className="news-tag" data-tag={article.tag}>
+                        {article.tag}
+                      </span>
+                    </div>
+                    <time dateTime={article.publishedAt}>
+                      {formatRelativeTime(article.publishedAt)}
+                    </time>
                   </div>
-                  <time dateTime={article.publishedAt}>
-                    {formatRelativeTime(article.publishedAt)}
-                  </time>
-                </div>
-              </Link>
-            ))}
+                </Link>
+              )
+            })}
           </div>
         )}
       </div>

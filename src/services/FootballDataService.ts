@@ -15,8 +15,8 @@ export interface FootballDataService {
   getLeagues(): Promise<League[]>
   /** 获取全部球队列表 */
   getTeams(): Promise<Team[]>
-  /** 获取全部资讯列表 */
-  getArticles(): Promise<Article[]>
+  /** 获取全部资讯列表（forceRefresh 为 true 时跳过 30 分钟缓存强制拉取最新） */
+  getArticles(forceRefresh?: boolean): Promise<Article[]>
   /** 根据 ID 获取单篇资讯详情 */
   getArticleById(id: string): Promise<Article | null>
   /** 获取全部赛程与比分列表 */

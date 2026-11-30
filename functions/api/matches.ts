@@ -162,13 +162,28 @@ export async function onRequestGet(): Promise<Response> {
   >()
   const matches = []
 
+  const domesticSet = new Set([
+    'eng.1',
+    'esp.1',
+    'ita.1',
+    'ger.1',
+    'fra.1',
+    'chn.1',
+  ])
+
   for (const r of results) {
     if (r.status !== 'fulfilled') continue
     for (const m of r.value.matches) {
       matches.push(m)
     }
     for (const t of r.value.teams) {
-      if (!teamMap.has(t.id)) {
+      const existing = teamMap.get(t.id)
+      if (!existing) {
+        teamMap.set(t.id, t)
+      } else if (
+        !domesticSet.has(existing.leagueId) &&
+        domesticSet.has(t.leagueId)
+      ) {
         teamMap.set(t.id, t)
       }
     }

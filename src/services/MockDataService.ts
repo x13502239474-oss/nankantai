@@ -29,7 +29,7 @@ export class MockDataService implements FootballDataService {
     return [...this.teams]
   }
 
-  async getArticles(): Promise<Article[]> {
+  async getArticles(_forceRefresh?: boolean): Promise<Article[]> {
     return [...this.articles]
   }
 

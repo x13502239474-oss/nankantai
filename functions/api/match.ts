@@ -38,6 +38,7 @@ function mapEventType(
 }
 
 function mapPositionZh(abbr?: string): string {
+  const clean = (abbr || '').split('-')[0].toUpperCase()
   const map: Record<string, string> = {
     G: '门将',
     GK: '门将',
@@ -64,8 +65,218 @@ function mapPositionZh(abbr?: string): string {
     RW: '右边锋',
     SUB: '替补',
   }
-  if (!abbr) return ''
-  return map[abbr.toUpperCase()] ?? abbr
+  if (!clean) return ''
+  return map[clean] ?? clean
+}
+
+function stripHtml(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** 批量翻译英文短句数组为简体中文（带编号精准对齐） */
+async function translateBatch(texts: string[]): Promise<string[]> {
+  if (texts.length === 0) return []
+  const cleaned = texts.map((t) => t.replace(/\s+/g, ' ').trim())
+  const joined = cleaned.map((t, i) => `@@${i}@@ ${t}`).join('\n')
+
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t&q=${encodeURIComponent(joined)}`
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+      signal: AbortSignal.timeout(4500),
+    })
+    if (!res.ok) return cleaned
+
+    const data = (await res.json()) as [Array<[string, string]>]
+    const translatedFull = (data[0] ?? []).map((seg) => seg[0] ?? '').join('')
+    const result = [...cleaned]
+
+    for (const rawLine of translatedFull.split('\n')) {
+      const m = rawLine.match(/^\s*@@\s*(\d+)\s*@@\s*(.*)$/)
+      if (!m) continue
+      const idx = Number(m[1])
+      const text = m[2].replace(/@@\s*\d+\s*@@/g, '').trim()
+      if (idx >= 0 && idx < result.length && text) {
+        result[idx] = text
+      }
+    }
+    return result
+  } catch {
+    return cleaned
+  }
+}
+
+/** 构建技术统计项列表 */
+const STAT_DEFINITIONS: Array<{
+  key: string
+  label: string
+  isPct?: boolean
+}> = [
+  { key: 'possessionPct', label: '控球率', isPct: true },
+  { key: 'totalShots', label: '射门次数' },
+  { key: 'shotsOnTarget', label: '射正次数' },
+  { key: 'blockedShots', label: '射门被封堵' },
+  { key: 'wonCorners', label: '角球' },
+  { key: 'totalPasses', label: '传球总数' },
+  { key: 'accuratePasses', label: '成功传球' },
+  { key: 'totalTackles', label: '抢断' },
+  { key: 'interceptions', label: '拦截' },
+  { key: 'totalClearance', label: '解围' },
+  { key: 'saves', label: '门将扑救' },
+  { key: 'offsides', label: '越位' },
+  { key: 'foulsCommitted', label: '犯规' },
+  { key: 'yellowCards', label: '黄牌' },
+  { key: 'redCards', label: '红牌' },
+  // 赛前赛季攻防数据回退项
+  { key: 'totalGoals', label: '赛季进球' },
+  { key: 'goalsConceded', label: '赛季失球' },
+  { key: 'goalAssists', label: '赛季助攻' },
+]
+
+/** 从虎扑足球与直播吧抓取和本场两队相关的热门讨论帖 */
+async function fetchPlatformDiscussions(
+  homeNameZh: string,
+  awayNameZh: string,
+): Promise<
+  Array<{ id: string; platform: '虎扑' | '直播吧'; title: string; url: string }>
+> {
+  const keywords = new Set<string>()
+  for (const name of [homeNameZh, awayNameZh]) {
+    if (!name || name === '未知球队') continue
+    keywords.add(name)
+    // 补充常见简称（如 皇家马德里->皇马，巴塞罗那->巴萨，国际米兰->国米）
+    if (name.includes('皇马') || name === '皇家马德里') keywords.add('皇马')
+    if (name === '巴塞罗那') keywords.add('巴萨')
+    if (name === '马德里竞技') keywords.add('马竞')
+    if (name === '国际米兰') keywords.add('国米')
+    if (name === 'AC米兰') keywords.add('米兰')
+    if (name === '尤文图斯') keywords.add('尤文')
+    if (name === '拜仁慕尼黑') keywords.add('拜仁')
+    if (name === '多特蒙德') keywords.add('多特')
+    if (name === '巴黎圣日耳曼') keywords.add('巴黎')
+    if (name === '上海海港') keywords.add('海港')
+    if (name === '上海申花') keywords.add('申花')
+    if (name === '北京国安') keywords.add('国安')
+    if (name === '山东泰山') keywords.add('泰山')
+    if (name === '成都蓉城') keywords.add('蓉城')
+  }
+  const kwList = Array.from(keywords)
+  const isRelevant = (title: string) => kwList.some((k) => title.includes(k))
+
+  const fetchHupu = async () => {
+    const res = await fetch('https://soccer.hupu.com/', {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!res.ok) return []
+    const html = await res.text()
+    const matches = [
+      ...html.matchAll(
+        /<a[^>]+href="((?:https?:\/\/bbs\.hupu\.com)?\/(\d+)\.html)"[^>]*>([^<]{8,80})<\/a>/g,
+      ),
+    ]
+    const seen = new Set<string>()
+    const list: Array<{
+      id: string
+      platform: '虎扑'
+      title: string
+      url: string
+      matched: boolean
+    }> = []
+    for (const m of matches) {
+      const postId = m[2]
+      const title = stripHtml(m[3])
+      if (!title || seen.has(postId)) continue
+      seen.add(postId)
+      const url = m[1].startsWith('http')
+        ? m[1]
+        : `https://bbs.hupu.com${m[1]}`
+      list.push({
+        id: `hupu_${postId}`,
+        platform: '虎扑',
+        title,
+        url,
+        matched: isRelevant(title),
+      })
+    }
+    return list
+  }
+
+  const fetchZhibo8 = async () => {
+    const res = await fetch('https://news.zhibo8.com/zuqiu/', {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!res.ok) return []
+    const html = await res.text()
+    const matches = [
+      ...html.matchAll(
+        /<a[^>]+href="([^"]*zuqiu\/\d{4}-\d{2}-\d{2}\/[^"]+\.htm)"[^>]*>([^<]{8,80})<\/a>/g,
+      ),
+    ]
+    const seen = new Set<string>()
+    const list: Array<{
+      id: string
+      platform: '直播吧'
+      title: string
+      url: string
+      matched: boolean
+    }> = []
+    for (const m of matches) {
+      const title = stripHtml(m[2])
+      if (!title || seen.has(title)) continue
+      seen.add(title)
+      const url = m[1].startsWith('http')
+        ? m[1]
+        : m[1].startsWith('//')
+          ? `https:${m[1]}`
+          : `https://news.zhibo8.com${m[1]}`
+      list.push({
+        id: `z8_${list.length}_${title.slice(0, 8)}`,
+        platform: '直播吧',
+        title,
+        url,
+        matched: isRelevant(title),
+      })
+    }
+    return list
+  }
+
+  const [hupuRes, z8Res] = await Promise.allSettled([
+    fetchHupu(),
+    fetchZhibo8(),
+  ])
+  const all = [
+    ...(hupuRes.status === 'fulfilled' ? hupuRes.value : []),
+    ...(z8Res.status === 'fulfilled' ? z8Res.value : []),
+  ]
+
+  // 优先返回明确提到本场主客队的讨论帖；不足时补足最新热门讨论
+  const matched = all.filter((x) => x.matched)
+  const fallback = all.filter((x) => !x.matched)
+  const picked = (matched.length >= 3 ? matched : [...matched, ...fallback]).slice(
+    0,
+    8,
+  )
+
+  return picked.map(({ id, platform, title, url }) => ({
+    id,
+    platform,
+    title,
+    url,
+  }))
 }
 
 export async function onRequestGet(context: CfContext): Promise<Response> {
@@ -129,6 +340,7 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
       roster?: Array<{
         starter?: boolean
         jersey?: string
+        formationPlace?: string
         position?: { abbreviation?: string }
         athlete?: {
           id?: string
@@ -147,6 +359,57 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
         athlete?: { displayName?: string; shortName?: string }
       }>
     }>
+    commentary?: Array<{
+      time?: { displayValue?: string }
+      text?: string
+      play?: { scoringPlay?: boolean; type?: { text?: string } }
+    }>
+    boxscore?: {
+      teams?: Array<{
+        homeAway?: 'home' | 'away'
+        team?: { id?: string }
+        statistics?: Array<{
+          name?: string
+          displayValue?: string
+        }>
+      }>
+    }
+    gameInfo?: {
+      venue?: {
+        fullName?: string
+        address?: { city?: string; country?: string }
+      }
+    }
+    lastFiveGames?: Array<{
+      team?: { id?: string }
+      events?: Array<{
+        eventDate?: string
+        score?: string
+        gameResult?: 'W' | 'D' | 'L'
+        opponent?: { displayName?: string; shortDisplayName?: string }
+      }>
+    }>
+    standings?: {
+      groups?: Array<{
+        standings?: {
+          entries?: Array<{
+            team?: { id?: string }
+            stats?: Array<{ name?: string; displayValue?: string; value?: number }>
+          }>
+        }
+      }>
+    }
+    odds?: Array<{
+      details?: string
+      overUnder?: number
+      provider?: { name?: string }
+    }>
+    article?: {
+      headline?: string
+      description?: string
+      story?: string
+      links?: { web?: { href?: string } }
+    }
   }
 
   const comp = data.header?.competitions?.[0]
@@ -158,6 +421,15 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
 
   const homeTeamId = `espn_${home.team.id}`
   const awayTeamId = `espn_${away.team.id}`
+  const homeNameZh = translateEspnTeamName(
+    home.team.displayName,
+    home.team.shortDisplayName,
+  )
+  const awayNameZh = translateEspnTeamName(
+    away.team.displayName,
+    away.team.shortDisplayName,
+  )
+
   const state = comp?.status?.type?.state
   const completed = comp?.status?.type?.completed
   const status =
@@ -167,6 +439,7 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
         ? 'finished'
         : 'scheduled'
 
+  // 1. 关键事件
   const events = (data.keyEvents ?? [])
     .map((ev) => {
       const mappedType = mapEventType(
@@ -195,6 +468,7 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
     })
     .filter((e): e is NonNullable<typeof e> => e !== null)
 
+  // 2. 双方阵容（含阵型站位编号，用于绘制球场首发阵型图）
   const buildLineup = (side: 'home' | 'away', fallbackTeamId: string) => {
     const r = data.rosters?.find((item) => item.homeAway === side)
     const players = (r?.roster ?? []).map((p, idx) => ({
@@ -203,6 +477,7 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
       jersey: p.jersey || '-',
       position: mapPositionZh(p.position?.abbreviation),
       starter: Boolean(p.starter),
+      formationPlace: p.formationPlace ? Number(p.formationPlace) : undefined,
     }))
     return {
       teamId: r?.team?.id ? `espn_${r.team.id}` : fallbackTeamId,
@@ -217,22 +492,165 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
   const hasLineups =
     homeLineup.starters.length > 0 || awayLineup.starters.length > 0
 
+  // 3. 技术统计对比
+  const boxHome =
+    data.boxscore?.teams?.find((t) => t.team?.id === home.team.id) ??
+    data.boxscore?.teams?.find((t) => t.homeAway === 'home')
+  const boxAway =
+    data.boxscore?.teams?.find((t) => t.team?.id === away.team.id) ??
+    data.boxscore?.teams?.find((t) => t.homeAway === 'away')
+
+  const stats: Array<{
+    label: string
+    homeValue: string
+    awayValue: string
+    homePct: number
+    awayPct: number
+  }> = []
+
+  if (boxHome?.statistics && boxAway?.statistics) {
+    const homeMap = new Map(
+      boxHome.statistics.map((s) => [s.name || '', s.displayValue || '0']),
+    )
+    const awayMap = new Map(
+      boxAway.statistics.map((s) => [s.name || '', s.displayValue || '0']),
+    )
+    for (const def of STAT_DEFINITIONS) {
+      if (!homeMap.has(def.key) && !awayMap.has(def.key)) continue
+      const hvRaw = homeMap.get(def.key) ?? '0'
+      const avRaw = awayMap.get(def.key) ?? '0'
+      const hNum = Math.abs(parseFloat(hvRaw)) || 0
+      const aNum = Math.abs(parseFloat(avRaw)) || 0
+      const total = hNum + aNum
+      const homePct = total > 0 ? Math.round((hNum / total) * 100) : 50
+      const awayPct = total > 0 ? 100 - homePct : 50
+      stats.push({
+        label: def.label,
+        homeValue: def.isPct && !hvRaw.includes('%') ? `${hvRaw}%` : hvRaw,
+        awayValue: def.isPct && !avRaw.includes('%') ? `${avRaw}%` : avRaw,
+        homePct,
+        awayPct,
+      })
+    }
+  }
+
+  // 4. 比赛分析（球场、积分榜对比、近 5 场战绩、赔率）
+  const venueParts = [
+    data.gameInfo?.venue?.fullName,
+    data.gameInfo?.venue?.address?.city,
+  ].filter(Boolean)
+  const venue = venueParts.length > 0 ? venueParts.join(' · ') : undefined
+
+  const findStanding = (teamRawId: string) => {
+    for (const group of data.standings?.groups ?? []) {
+      const entry = group.standings?.entries?.find(
+        (e) => e.team?.id === teamRawId,
+      )
+      if (!entry?.stats) continue
+      const getVal = (name: string) =>
+        entry.stats?.find((s) => s.name === name)?.value ?? 0
+      const rank = getVal('rank')
+      const points = getVal('points')
+      const wins = getVal('wins')
+      const ties = getVal('ties')
+      const losses = getVal('losses')
+      if (rank > 0 || points > 0) {
+        return {
+          rank,
+          points,
+          record: `${wins}胜${ties}平${losses}负`,
+        }
+      }
+    }
+    return undefined
+  }
+
+  const mapRecent = (teamRawId: string) => {
+    const found = data.lastFiveGames?.find((g) => g.team?.id === teamRawId)
+    return (found?.events ?? []).slice(0, 5).map((ev) => ({
+      opponent: translateEspnTeamName(
+        ev.opponent?.displayName,
+        ev.opponent?.shortDisplayName,
+      ),
+      score: ev.score || '-',
+      result: (ev.gameResult === 'W' ||
+      ev.gameResult === 'D' ||
+      ev.gameResult === 'L'
+        ? ev.gameResult
+        : 'D') as 'W' | 'D' | 'L',
+      date: ev.eventDate ? ev.eventDate.slice(5, 10) : '',
+    }))
+  }
+
+  const firstOdds = data.odds?.[0]
+  const oddsSummary = firstOdds?.details
+    ? `${firstOdds.details}${firstOdds.overUnder ? ` · 大小球 ${firstOdds.overUnder}` : ''}`
+    : undefined
+
+  const analysis = {
+    venue,
+    homeStanding: findStanding(home.team.id),
+    awayStanding: findStanding(away.team.id),
+    homeRecent: mapRecent(home.team.id),
+    awayRecent: mapRecent(away.team.id),
+    oddsSummary,
+  }
+
+  // 5 & 6. 并发处理：文字直播翻译 + 战报翻译 + 虎扑/直播吧球迷讨论抓取
+  const rawCommentary = (data.commentary ?? [])
+    .filter((c) => Boolean(c.text?.trim()))
+    .slice(-24)
+    .reverse()
+
+  const rawReportParagraphs = data.article?.story
+    ? data.article.story
+        .split(/<\/p>|\n\n/i)
+        .map((p) => stripHtml(p))
+        .filter((p) => p.length > 20)
+        .slice(0, 5)
+    : []
+
+  const reportTextsToTranslate = data.article?.headline
+    ? [
+        data.article.headline,
+        data.article.description || '',
+        ...rawReportParagraphs,
+      ]
+    : []
+
+  const [zhCommentaryTexts, zhReportTexts, discussions] = await Promise.all([
+    translateBatch(rawCommentary.map((c) => c.text || '')),
+    translateBatch(reportTextsToTranslate),
+    fetchPlatformDiscussions(homeNameZh, awayNameZh),
+  ])
+
+  const commentary = rawCommentary.map((c, idx) => ({
+    minute: c.time?.displayValue || '-',
+    text: zhCommentaryTexts[idx] || c.text || '',
+    isKey: Boolean(c.play?.scoringPlay || c.play?.type?.text),
+  }))
+
+  const report =
+    data.article?.headline && zhReportTexts.length > 0
+      ? {
+          headline: zhReportTexts[0] || data.article.headline,
+          summary: zhReportTexts[1] || data.article.description || '',
+          paragraphs: zhReportTexts.slice(2).filter(Boolean),
+          source: 'ESPN 赛事战报（已译）',
+          sourceUrl: data.article.links?.web?.href,
+        }
+      : undefined
+
   const teams = [
     {
       id: homeTeamId,
-      name: translateEspnTeamName(
-        home.team.displayName,
-        home.team.shortDisplayName,
-      ),
+      name: homeNameZh,
       shortName: home.team.abbreviation || home.team.shortDisplayName || 'HOME',
       leagueId: displayLeagueId,
     },
     {
       id: awayTeamId,
-      name: translateEspnTeamName(
-        away.team.displayName,
-        away.team.shortDisplayName,
-      ),
+      name: awayNameZh,
       shortName: away.team.abbreviation || away.team.shortDisplayName || 'AWAY',
       leagueId: displayLeagueId,
     },
@@ -255,6 +673,11 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
         lineups: hasLineups
           ? { home: homeLineup, away: awayLineup }
           : undefined,
+        commentary: commentary.length > 0 ? commentary : undefined,
+        stats: stats.length > 0 ? stats : undefined,
+        analysis,
+        report,
+        discussions,
       },
       teams,
     },

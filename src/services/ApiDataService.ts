@@ -37,17 +37,69 @@ async function fetchApiJson<T>(url: string): Promise<T | null> {
  * 真实实时数据服务实现（通过 Cloudflare Pages Functions `/api/*` 中转）
  * 本地 `npm run dev` 未启动 Cloudflare Functions 时自动回退到 MockDataService
  */
+const DOMESTIC_LEAGUE_IDS = new Set([
+  'eng.1',
+  'esp.1',
+  'ita.1',
+  'ger.1',
+  'fra.1',
+  'chn.1',
+])
+
+const ARTICLES_CACHE_KEY = 'nankantai:articles_cache_v2'
+const ARTICLES_CACHE_TTL_MS = 30 * 60 * 1000 // 30 分钟自动刷新周期
+
+function readPersistedArticles(): { articles: Article[]; cachedAt: number } | null {
+  try {
+    const raw = window.localStorage.getItem(ARTICLES_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { articles?: Article[]; cachedAt?: number }
+    if (!Array.isArray(parsed.articles) || typeof parsed.cachedAt !== 'number') {
+      return null
+    }
+    return { articles: parsed.articles, cachedAt: parsed.cachedAt }
+  } catch {
+    return null
+  }
+}
+
+function writePersistedArticles(articles: Article[], cachedAt: number) {
+  try {
+    window.localStorage.setItem(
+      ARTICLES_CACHE_KEY,
+      JSON.stringify({ articles, cachedAt }),
+    )
+  } catch {
+    // 忽略存储空间不足错误
+  }
+}
+
 export class ApiDataService implements FootballDataService {
   private readonly fallback = new MockDataService()
   private readonly teamCache = new Map<string, Team>()
   private readonly standingsCache = new Map<string, LeagueStandings>()
   private matchesCache: Match[] | null = null
   private articlesCache: Article[] | null = null
+  private articlesCachedAt = 0
+  private allTeamsLoaded = false
   private usingFallback = false
 
   private mergeTeams(teams: Team[]) {
     for (const team of teams) {
-      this.teamCache.set(team.id, team)
+      const existing = this.teamCache.get(team.id)
+      // 保留球队所属国内联赛 ID，防止欧冠/国家队赛程覆盖导致英超/西甲球队数变少
+      if (
+        existing &&
+        DOMESTIC_LEAGUE_IDS.has(existing.leagueId) &&
+        !DOMESTIC_LEAGUE_IDS.has(team.leagueId)
+      ) {
+        this.teamCache.set(team.id, {
+          ...team,
+          leagueId: existing.leagueId,
+        })
+      } else {
+        this.teamCache.set(team.id, team)
+      }
     }
   }
 
@@ -65,13 +117,20 @@ export class ApiDataService implements FootballDataService {
     if (this.usingFallback) {
       return this.fallback.getTeams()
     }
-    if (this.teamCache.size === 0) {
+    if (!this.allTeamsLoaded) {
       await Promise.all([
         this.getMatches(),
         this.getStandings('eng.1'),
         this.getStandings('esp.1'),
+        this.getStandings('ita.1'),
+        this.getStandings('ger.1'),
+        this.getStandings('fra.1'),
         this.getStandings('chn.1'),
+        this.getStandings('uefa.champions'),
       ])
+      if (!this.usingFallback) {
+        this.allTeamsLoaded = true
+      }
     }
     if (this.usingFallback) {
       return this.fallback.getTeams()
@@ -79,13 +138,44 @@ export class ApiDataService implements FootballDataService {
     return Array.from(this.teamCache.values())
   }
 
-  async getArticles(): Promise<Article[]> {
-    const data = await fetchApiJson<{ articles: Article[] }>('/api/news')
+  async getArticles(forceRefresh = false): Promise<Article[]> {
+    const now = Date.now()
+    if (!forceRefresh) {
+      if (
+        this.articlesCache &&
+        now - this.articlesCachedAt < ARTICLES_CACHE_TTL_MS
+      ) {
+        return [...this.articlesCache]
+      }
+      const persisted = readPersistedArticles()
+      if (
+        persisted &&
+        persisted.articles.length > 0 &&
+        now - persisted.cachedAt < ARTICLES_CACHE_TTL_MS
+      ) {
+        this.articlesCache = persisted.articles
+        this.articlesCachedAt = persisted.cachedAt
+        return [...persisted.articles]
+      }
+    }
+
+    const endpoint = forceRefresh
+      ? `/api/news?force=1&t=${now}`
+      : '/api/news'
+    const data = await fetchApiJson<{ articles: Article[] }>(endpoint)
     if (!data || !Array.isArray(data.articles) || data.articles.length === 0) {
       if (this.articlesCache) return [...this.articlesCache]
+      const persisted = readPersistedArticles()
+      if (persisted && persisted.articles.length > 0) {
+        this.articlesCache = persisted.articles
+        this.articlesCachedAt = persisted.cachedAt
+        return [...persisted.articles]
+      }
       return this.fallback.getArticles()
     }
     this.articlesCache = data.articles
+    this.articlesCachedAt = now
+    writePersistedArticles(data.articles, now)
     return [...data.articles]
   }
 

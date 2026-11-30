@@ -1,12 +1,16 @@
-import { TEAM_ZH_BY_ID } from './_teamNames'
+import { matchEspnTeamIds } from './_espnNames'
 
 /**
  * 实时国际 + 国内足球新闻与视频聚合接口（Cloudflare Pages Function）
- * 中文源（2家）：虎扑足球、直播吧
- * 国外图文源（9家，自动翻译成中文）：BBC Sport、Sky Sports、ESPN FC、FourFourTwo、90min、Football Italia、Football España、BuliNews、World Soccer
- * 国外视频源（4家，自动翻译成中文 + 内嵌播放器）：Sky Sports 视频、ESPN FC 视频、英超官方、西甲官方
- * 每次请求并行拉取、去重排序并缓存 3 分钟，持续实时更新
+ * 国内源（2家）：虎扑足球、直播吧
+ * 国际图文源（9家，自动翻译成中文）：BBC Sport、Sky Sports、ESPN FC、FourFourTwo、90min、Football Italia、Football España、BuliNews、World Soccer
+ * 国际视频源（4家，自动翻译成中文 + 内嵌播放器）：Sky Sports 视频、ESPN FC 视频、英超官方、西甲官方
+ * 默认边缘缓存 30 分钟；携带 ?force=1 下拉强刷时跳过缓存实时拉取最新新闻
  */
+
+interface CfContext {
+  request: Request
+}
 
 interface NewsArticle {
   id: string
@@ -14,6 +18,7 @@ interface NewsArticle {
   summary: string
   body: string
   source: string
+  region: 'domestic' | 'international'
   sourceUrl?: string
   mediaType?: 'article' | 'video'
   videoUrl?: string
@@ -58,43 +63,6 @@ const YOUTUBE_VIDEO_SOURCES = [
     limit: 4,
   },
 ] as const
-
-const TEAM_EN_KEYWORDS: Array<{ id: string; patterns: RegExp }> = [
-  { id: 'team_57', patterns: /\bArsenal\b/i },
-  { id: 'team_58', patterns: /\bAston Villa\b|\bVilla\b/i },
-  { id: 'team_61', patterns: /\bChelsea\b/i },
-  { id: 'team_62', patterns: /\bEverton\b/i },
-  { id: 'team_63', patterns: /\bFulham\b/i },
-  { id: 'team_64', patterns: /\bLiverpool\b/i },
-  { id: 'team_65', patterns: /\bMan City\b|\bManchester City\b/i },
-  { id: 'team_66', patterns: /\bMan Utd\b|\bMan United\b|\bManchester United\b/i },
-  { id: 'team_67', patterns: /\bNewcastle\b/i },
-  { id: 'team_73', patterns: /\bTottenham\b|\bSpurs\b/i },
-  { id: 'team_76', patterns: /\bWolves\b|\bWolverhampton\b/i },
-  { id: 'team_351', patterns: /\bNottingham Forest\b|\bForest\b/i },
-  { id: 'team_354', patterns: /\bCrystal Palace\b|\bPalace\b/i },
-  { id: 'team_397', patterns: /\bBrighton\b/i },
-  { id: 'team_402', patterns: /\bBrentford\b/i },
-  { id: 'team_563', patterns: /\bWest Ham\b/i },
-  { id: 'team_1044', patterns: /\bBournemouth\b/i },
-  { id: 'team_86', patterns: /\bReal Madrid\b/i },
-  { id: 'team_81', patterns: /\bBarcelona\b|\bBarca\b/i },
-  { id: 'team_78', patterns: /\bAtletico\b/i },
-  { id: 'team_77', patterns: /\bAthletic Bilbao\b|\bAthletic Club\b/i },
-  { id: 'team_90', patterns: /\bReal Betis\b|\bBetis\b/i },
-  { id: 'team_92', patterns: /\bReal Sociedad\b/i },
-  { id: 'team_94', patterns: /\bVillarreal\b/i },
-  { id: 'team_559', patterns: /\bSevilla\b/i },
-  { id: 'team_98', patterns: /\bAC Milan\b|\bMilan\b/i },
-  { id: 'team_108', patterns: /\bInter Milan\b|\bInter\b/i },
-  { id: 'team_109', patterns: /\bJuventus\b|\bJuve\b/i },
-  { id: 'team_113', patterns: /\bNapoli\b/i },
-  { id: 'team_100', patterns: /\bRoma\b/i },
-  { id: 'team_5', patterns: /\bBayern\b/i },
-  { id: 'team_4', patterns: /\bDortmund\b|\bBVB\b/i },
-  { id: 'team_3', patterns: /\bLeverkusen\b/i },
-  { id: 'team_524', patterns: /\bPSG\b|\bParis Saint-Germain\b/i },
-]
 
 function decodeXmlEntities(str: string): string {
   return str
@@ -149,20 +117,9 @@ function inferTag(text: string): '转会' | '赛事' | '深度' | '数据' {
   return '赛事'
 }
 
-/** 同时匹配中文队名与英文队名，确保“关注”筛选对中外新闻都生效 */
+/** 同时匹配中文队名与英文队名，统一映射到 ESPN 球队 ID，确保“关注”筛选对中外新闻都生效 */
 function matchRelatedTeamIds(text: string): string[] {
-  const set = new Set<string>()
-  for (const [idStr, zhName] of Object.entries(TEAM_ZH_BY_ID)) {
-    if (text.includes(zhName)) {
-      set.add(`team_${idStr}`)
-    }
-  }
-  for (const team of TEAM_EN_KEYWORDS) {
-    if (team.patterns.test(text)) {
-      set.add(team.id)
-    }
-  }
-  return Array.from(set)
+  return matchEspnTeamIds(text)
 }
 
 function hashId(prefix: string, input: string): string {
@@ -300,6 +257,7 @@ async function fetchHupuNews(): Promise<NewsArticle[]> {
         `来源：虎扑足球｜同步时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
       ].join('\n\n'),
       source: '虎扑足球',
+      region: 'domestic',
       sourceUrl: fullUrl,
       mediaType: 'article',
       publishedAt,
@@ -356,6 +314,7 @@ async function fetchZhibo8News(): Promise<NewsArticle[]> {
         `来源：直播吧｜同步时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
       ].join('\n\n'),
       source: '直播吧',
+      region: 'domestic',
       sourceUrl: fullUrl,
       mediaType: 'article',
       publishedAt,
@@ -385,7 +344,7 @@ async function fetchRssArticleSource(
 
   return items
     .slice(0, limit)
-    .map((itemXml) => {
+    .map((itemXml): NewsArticle | null => {
       const title = extractTag(itemXml, 'title')
       const link = extractTag(itemXml, 'link')
       const pubDate = extractTag(itemXml, 'pubDate')
@@ -406,6 +365,7 @@ async function fetchRssArticleSource(
         summary,
         body: summary,
         source: sourceName,
+        region: 'international' as const,
         sourceUrl: link || undefined,
         mediaType: 'article' as const,
         publishedAt,
@@ -433,7 +393,7 @@ async function fetchYouTubeVideoSource(
 
   return entries
     .slice(0, limit)
-    .map((entryXml) => {
+    .map((entryXml): NewsArticle | null => {
       const title = extractTag(entryXml, 'title')
       const videoId = extractTag(entryXml, 'yt:videoId')
       const published = extractTag(entryXml, 'published')
@@ -456,6 +416,7 @@ async function fetchYouTubeVideoSource(
         summary,
         body: summary,
         source: sourceName,
+        region: 'international' as const,
         sourceUrl: watchUrl,
         mediaType: 'video' as const,
         videoUrl: embedUrl,
@@ -468,7 +429,10 @@ async function fetchYouTubeVideoSource(
     .filter((item): item is NewsArticle => item !== null)
 }
 
-export async function onRequestGet(): Promise<Response> {
+export async function onRequestGet(context: CfContext): Promise<Response> {
+  const reqUrl = new URL(context.request.url)
+  const force = reqUrl.searchParams.get('force') === '1'
+
   const tasks = [
     fetchHupuNews(),
     fetchZhibo8News(),
@@ -512,11 +476,13 @@ export async function onRequestGet(): Promise<Response> {
   }
 
   return Response.json(
-    { articles },
+    { articles, updatedAt: new Date().toISOString() },
     {
       headers: {
-        // 边缘缓存 5 分钟，之后自动实时拉取最新新闻
-        'Cache-Control': 'public, max-age=300, s-maxage=300',
+        // 默认边缘缓存 30 分钟；用户主动下拉强刷 (?force=1) 时不走边缘缓存，立即可见最新资讯
+        'Cache-Control': force
+          ? 'no-store'
+          : 'public, max-age=1800, s-maxage=1800',
       },
     },
   )

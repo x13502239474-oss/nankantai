@@ -33,6 +33,8 @@ export interface LineupPlayer {
   jersey: string
   position: string
   starter: boolean
+  /** 阵型站位编号（1-11） */
+  formationPlace?: number
 }
 
 /** 单支球队的出场阵容 */
@@ -41,6 +43,57 @@ export interface TeamLineup {
   formation?: string
   starters: LineupPlayer[]
   substitutes: LineupPlayer[]
+}
+
+/** 文字直播单条解说 */
+export interface MatchCommentaryItem {
+  minute: string
+  text: string
+  isKey?: boolean
+}
+
+/** 单项技术统计对比 */
+export interface MatchStatItem {
+  label: string
+  homeValue: string
+  awayValue: string
+  homePct: number
+  awayPct: number
+}
+
+/** 近期战绩单场摘要 */
+export interface TeamRecentMatch {
+  opponent: string
+  score: string
+  result: 'W' | 'D' | 'L'
+  date: string
+}
+
+/** 比赛分析数据 */
+export interface MatchAnalysis {
+  venue?: string
+  homeStanding?: { rank: number; points: number; record: string }
+  awayStanding?: { rank: number; points: number; record: string }
+  homeRecent: TeamRecentMatch[]
+  awayRecent: TeamRecentMatch[]
+  oddsSummary?: string
+}
+
+/** 比赛战报 */
+export interface MatchReport {
+  headline: string
+  summary: string
+  paragraphs: string[]
+  source: string
+  sourceUrl?: string
+}
+
+/** 外部球迷讨论帖（虎扑/直播吧） */
+export interface FanDiscussionThread {
+  id: string
+  platform: '虎扑' | '直播吧'
+  title: string
+  url: string
 }
 
 /** 单场比赛信息 */
@@ -62,10 +115,23 @@ export interface Match {
     home: TeamLineup
     away: TeamLineup
   }
+  /** 实时文字直播 */
+  commentary?: MatchCommentaryItem[]
+  /** 双方技术统计 */
+  stats?: MatchStatItem[]
+  /** 赛前/赛中比赛分析 */
+  analysis?: MatchAnalysis
+  /** 比赛战报 */
+  report?: MatchReport
+  /** 虎扑/直播吧相关球迷讨论帖 */
+  discussions?: FanDiscussionThread[]
 }
 
 /** 资讯分类标签 */
 export type ArticleTag = '转会' | '赛事' | '深度' | '数据'
+
+/** 资讯板块：国内 / 国际 */
+export type ArticleRegion = 'domestic' | 'international'
 
 /** 足球资讯文章 */
 export interface Article {
@@ -75,6 +141,8 @@ export interface Article {
   /** 正文 3–6 段，使用换行符分隔 */
   body: string
   source: string
+  /** 资讯板块：国内源（虎扑/直播吧）或国际源（BBC/Sky/ESPN等） */
+  region?: ArticleRegion
   /** 原文链接（真实新闻提供跳转） */
   sourceUrl?: string
   /** 内容类型：图文或视频 */

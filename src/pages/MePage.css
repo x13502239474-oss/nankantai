@@ -1,4 +1,12 @@
-/* 我的页样式：已关注球队与全部球队列表 */
+/* 我的页样式：主队关注 + 浏览历史 */
+
+.me-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
 
 .me-section {
   margin-bottom: 20px;
@@ -23,11 +31,65 @@
   color: var(--color-text-muted);
 }
 
+.me-clear-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.me-search-input {
+  width: 100%;
+  min-height: 42px;
+  margin-bottom: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.me-league-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.me-league-chip {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.me-league-chip.active {
+  background-color: var(--color-brand);
+  border-color: var(--color-brand);
+  color: #ffffff;
+  font-weight: 600;
+}
+
 .me-empty-hint {
   background-color: var(--color-surface);
   border: 1px dashed var(--color-border);
   border-radius: var(--radius-md);
-  padding: 20px 16px;
+  padding: 24px 16px;
   text-align: center;
   font-size: 14px;
   color: var(--color-text-muted);
@@ -92,6 +154,7 @@
   font-size: 13px;
   font-weight: 600;
   flex-shrink: 0;
+  cursor: pointer;
 }
 
 .follow-btn.followed {
@@ -102,4 +165,88 @@
 
 .follow-btn:active {
   opacity: 0.8;
+}
+
+/* 浏览历史列表 */
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 12px 10px 12px 14px;
+}
+
+.history-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.history-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.history-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.history-type-badge--news {
+  background-color: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
+.history-type-badge--match {
+  background-color: var(--color-live-soft);
+  color: var(--color-live);
+}
+
+.history-time {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.history-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.history-sub {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.history-del-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  cursor: pointer;
+  flex-shrink: 0;
 }
