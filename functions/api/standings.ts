@@ -105,6 +105,42 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
     .filter((g) => g.rows.length > 0)
 
   const primaryRows = groups[0]?.rows ?? []
+  const teams = Array.from(teamMap.values())
+
+  // 兜底自动翻译：如仍有未来新升级或冷门球队未命中本地词典，自动批量翻译成简体中文
+  const untranslated = teams.filter((t) => !/[\u4e00-\u9fa5]/.test(t.name))
+  if (untranslated.length > 0) {
+    try {
+      const joined = untranslated.map((t, i) => `@@${i}@@ ${t.name}`).join('\n')
+      const res = await fetch(
+        'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+          },
+          body: `q=${encodeURIComponent(joined)}`,
+          signal: AbortSignal.timeout(4000),
+        },
+      )
+      if (res.ok) {
+        const trData = (await res.json()) as [Array<[string, string]>]
+        const full = (trData[0] ?? []).map((seg) => seg[0] ?? '').join('')
+        for (const line of full.split('\n')) {
+          const m = line.match(/^\s*@@\s*(\d+)\s*@@\s*(.*)$/)
+          if (!m) continue
+          const idx = Number(m[1])
+          const zh = m[2].replace(/@@\s*\d+\s*@@/g, '').trim()
+          if (idx >= 0 && idx < untranslated.length && zh) {
+            untranslated[idx].name = zh
+          }
+        }
+      }
+    } catch {
+      // 忽略兜底翻译超时
+    }
+  }
 
   return Response.json(
     {
@@ -113,7 +149,7 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
         rows: primaryRows,
         groups: groups.length > 1 ? groups : undefined,
       },
-      teams: Array.from(teamMap.values()),
+      teams,
     },
     {
       headers: {

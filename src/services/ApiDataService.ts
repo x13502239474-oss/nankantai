@@ -32,7 +32,7 @@ const LIVE_LEAGUES: League[] = [
   { id: 'fifa.worldq.afc', name: '亚预赛' },
   { id: 'fifa.worldq.uefa', name: '欧预赛' },
   { id: 'fifa.world', name: '世界杯' },
-  { id: 'afc.cup', name: '亚洲杯' },
+  { id: 'afc.cup', name: '亚冠二级' },
 ]
 
 /** 检测响应是否为合法 JSON（本地 Vite dev 无 Pages Functions 时会返回 HTML，用于优雅回退） */
@@ -62,7 +62,7 @@ const DOMESTIC_LEAGUE_IDS = new Set([
   'chn.1',
 ])
 
-const ARTICLES_CACHE_KEY = 'nankantai:articles_cache_v2'
+const ARTICLES_CACHE_KEY = 'nankantai:articles_cache_v3'
 const ARTICLES_CACHE_TTL_MS = 30 * 60 * 1000 // 30 分钟自动刷新周期
 
 function readPersistedArticles(): { articles: Article[]; cachedAt: number } | null {

@@ -130,28 +130,52 @@ function hashId(prefix: string, input: string): string {
   return `${prefix}_${Math.abs(h)}`
 }
 
-/** 批量将外语短句数组翻译为简体中文（自动识别英语/西语等，按编号精准还原每条译文） */
+/** 过滤美式橄榄球（NFL / College Football）等非足球新闻，确保 100% 纯足球 */
+function isAmericanFootball(title: string, summary: string, url = ''): boolean {
+  const lowerUrl = url.toLowerCase()
+  if (
+    lowerUrl.includes('/nfl/') ||
+    lowerUrl.includes('/college-football/') ||
+    lowerUrl.includes('/american-football/') ||
+    lowerUrl.includes('/rugby/')
+  ) {
+    return true
+  }
+  const combined = `${title} ${summary}`
+  if (/橄榄球|美式足球|四分卫|达阵|超级碗|\bNFL\b|\bNCAA\b/i.test(combined)) {
+    return true
+  }
+  return /\b(super bowl|quarterback|touchdown|linebacker|wide receiver|tight end|running back|college football|heisman|gridiron|nfl draft|kansas city chiefs|green bay packers|dallas cowboys|baltimore ravens|san francisco 49ers|seattle seahawks|philadelphia eagles|new england patriots|pittsburgh steelers|houston texans|cincinnati bengals|los angeles chargers|denver broncos|miami dolphins|chicago bears|detroit lions|minnesota vikings|new orleans saints|atlanta falcons|carolina panthers|tampa bay buccaneers|arizona cardinals|los angeles rams|new york giants|new york jets|las vegas raiders|indianapolis colts|jacksonville jaguars|tennessee titans|cleveland browns|washington commanders|rugby union|rugby league|six nations)\b/i.test(
+    combined,
+  )
+}
+
+/** 批量将外语短句数组翻译为简体中文（改用 POST 避免长文本被截断，按编号精准还原） */
 async function translateBatchEnToZh(texts: string[]): Promise<string[]> {
   if (texts.length === 0) return []
   const cleaned = texts.map((t) => t.replace(/\s+/g, ' ').trim())
   const joined = cleaned.map((t, i) => `@@${i}@@ ${t}`).join('\n')
 
   try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t&q=${encodeURIComponent(joined)}`
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+    const res = await fetch(
+      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        },
+        body: `q=${encodeURIComponent(joined)}`,
+        signal: AbortSignal.timeout(5500),
       },
-      signal: AbortSignal.timeout(5500),
-    })
+    )
     if (!res.ok) return cleaned
 
     const data = (await res.json()) as [Array<[string, string]>]
     const translatedFull = (data[0] ?? []).map((seg) => seg[0] ?? '').join('')
     const result = [...cleaned]
 
-    // 按每行开头的 @@index@@ 精准提取译文，不依赖严格行数相等
     for (const rawLine of translatedFull.split('\n')) {
       const m = rawLine.match(/^\s*@@\s*(\d+)\s*@@\s*(.*)$/)
       if (!m) continue
@@ -167,14 +191,14 @@ async function translateBatchEnToZh(texts: string[]): Promise<string[]> {
   }
 }
 
-/** 对所有英文新闻批量翻译标题与摘要（并发分批，总耗时约 0.5 秒） */
+/** 对所有英文新闻批量翻译标题与摘要（并发分批，确保站内展示页纯中文呈现） */
 async function translateEnglishArticles(
   articles: NewsArticle[],
 ): Promise<NewsArticle[]> {
   const targets = articles.filter((a) => a._needsTranslate)
   if (targets.length === 0) return articles
 
-  const BATCH_SIZE = 10
+  const BATCH_SIZE = 8
   const batches: NewsArticle[][] = []
   for (let i = 0; i < targets.length; i += BATCH_SIZE) {
     batches.push(targets.slice(i, i + BATCH_SIZE))
@@ -184,24 +208,21 @@ async function translateEnglishArticles(
     batches.map(async (batch) => {
       const [zhTitles, zhSummaries] = await Promise.all([
         translateBatchEnToZh(batch.map((a) => a.title)),
-        translateBatchEnToZh(batch.map((a) => a.summary.slice(0, 140))),
+        translateBatchEnToZh(batch.map((a) => a.summary.slice(0, 220))),
       ])
 
       batch.forEach((article, idx) => {
-        const origTitle = article.title
-        const zhTitle = zhTitles[idx] || origTitle
+        const zhTitle = zhTitles[idx] || article.title
         const zhSummary = zhSummaries[idx] || article.summary
         article.title = zhTitle
         article.summary = zhSummary
         article.body = [
           zhSummary,
-          `原标题：${origTitle}`,
-          `来源：${article.source}｜发布时间：${new Date(article.publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
+          `来源：${article.source}（国际足球报道·已自动翻译为简体中文）｜发布时间：${new Date(article.publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
           article.mediaType === 'video'
             ? '可在上方直接播放视频，或点击下方按钮前往原频道观看。'
-            : '点击下方“阅读原报道”按钮可查看原媒体完整图文内容。',
+            : '点击下方“中文翻译阅读原报道”按钮可继续整页中文阅读完整报道。',
         ].join('\n\n')
-        // 翻译后再补充匹配一次中文队名
         const mergedIds = new Set([
           ...article.relatedTeamIds,
           ...matchRelatedTeamIds(`${zhTitle} ${zhSummary}`),
@@ -451,6 +472,9 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
   for (const result of results) {
     if (result.status !== 'fulfilled') continue
     for (const article of result.value) {
+      if (isAmericanFootball(article.title, article.summary, article.sourceUrl)) {
+        continue
+      }
       const key = article.title.toLowerCase()
       if (seen.has(key)) continue
       seen.add(key)

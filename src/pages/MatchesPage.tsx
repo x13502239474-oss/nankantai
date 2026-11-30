@@ -8,14 +8,15 @@ import type { League, Match, Team } from '../types/football'
 import {
   formatDateTabLabel,
   formatKickoffTime,
+  getDateKey,
   getTodayDateKey,
 } from '../utils/time'
 import './MatchesPage.css'
 
 type MatchScope = 'hot' | 'all' | 'following'
 
-/** 热门板块精选焦点球队（对标虎扑热门赛程） */
-const HOT_TEAM_NAMES = new Set([
+/** 热门俱乐部豪门（五大联赛豪门 + 中超/沙特/美职焦点） */
+const HOT_CLUB_NAMES = new Set([
   '阿森纳',
   '曼城',
   '利物浦',
@@ -23,6 +24,7 @@ const HOT_TEAM_NAMES = new Set([
   '曼联',
   '热刺',
   '纽卡斯尔',
+  '阿斯顿维拉',
   '皇家马德里',
   '巴塞罗那',
   '马德里竞技',
@@ -31,31 +33,62 @@ const HOT_TEAM_NAMES = new Set([
   '尤文图斯',
   '那不勒斯',
   '罗马',
+  '亚特兰大',
   '拜仁慕尼黑',
   '多特蒙德',
   '勒沃库森',
+  '莱比锡',
   '巴黎圣日耳曼',
-  '中国',
+  '马赛',
+  '摩纳哥',
   '上海海港',
   '上海申花',
   '北京国安',
   '山东泰山',
   '成都蓉城',
   '利雅得胜利',
+  '利雅得新月',
   '迈阿密国际',
 ])
 
-/** 热门板块直接入选的重点大赛 */
+/** 热门国家队豪门 + 中国队（自动兼容成年队、热身赛、U17/U20/U23 等 U 系列） */
+const HOT_NATIONAL_PREFIXES = [
+  '中国',
+  '英格兰',
+  '西班牙',
+  '法国',
+  '德国',
+  '意大利',
+  '葡萄牙',
+  '荷兰',
+  '比利时',
+  '克罗地亚',
+  '阿根廷',
+  '巴西',
+  '乌拉圭',
+  '哥伦比亚',
+  '日本',
+  '韩国',
+]
+
+/** 热门板块直接入选的重点俱乐部大赛 */
 const HOT_LEAGUE_IDS = new Set([
   'uefa.champions',
   'chn.1',
   'afc.champions',
-  'fifa.world.u17',
-  'uefa.nations',
   'fifa.worldq.afc',
   'fifa.world',
-  'afc.cup',
 ])
+
+function isHotTeamName(name: string): boolean {
+  if (!name) return false
+  if (HOT_CLUB_NAMES.has(name)) return true
+  // 去掉 U17 / U20 / U23 后缀匹配国家队豪门及中国队
+  const base = name.replace(/U\d{2}$/i, '').trim()
+  return HOT_NATIONAL_PREFIXES.some(
+    (prefix) => base === prefix || name.startsWith(prefix),
+  )
+}
 
 /** 生成以北京今天为中心的连续 7 天日期键（前 3 天 ~ 后 3 天） */
 function buildSevenDateKeys(todayKey: string): string[] {
@@ -72,7 +105,7 @@ function buildSevenDateKeys(todayKey: string): string[] {
   return keys
 }
 
-/** 赛程与比分页：热门 / 全部 / 关注 + 7 天北京时间精准查赛 + 快捷搜索 + 20+ 联赛筛选 */
+/** 赛程与比分页：热门（支持近7天豪门+国足汇总）/ 全部 / 关注 + 北京时间标注 + 快捷搜索 */
 export function MatchesPage() {
   const navigate = useNavigate()
   const { followedTeamIds } = useFollowedTeams()
@@ -82,6 +115,7 @@ export function MatchesPage() {
   const [leagues, setLeagues] = useState<League[]>([])
   const [teams, setTeams] = useState<Team[]>([])
   const [matches, setMatches] = useState<Match[]>([])
+  /** 'week' 表示近 7 天热门汇总，否则为具体北京时间日期 YYYY-MM-DD */
   const [selectedDate, setSelectedDate] = useState<string>(todayKey)
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>('all')
   const [scope, setScope] = useState<MatchScope>('hot')
@@ -89,24 +123,44 @@ export function MatchesPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const loadData = useCallback(async (dateKey: string) => {
-    setLoading(true)
-    setError(null)
-    try {
-      const [leagueList, matchList, teamList] = await Promise.all([
-        footballDataService.getLeagues(),
-        footballDataService.getMatches(dateKey),
-        footballDataService.getTeams(),
-      ])
-      setLeagues(leagueList)
-      setMatches(matchList)
-      setTeams(teamList)
-    } catch {
-      setError('赛程加载失败，请稍后重试')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const loadData = useCallback(
+    async (dateKey: string) => {
+      setLoading(true)
+      setError(null)
+      try {
+        if (dateKey === 'week') {
+          const [leagueList, ...weekResults] = await Promise.all([
+            footballDataService.getLeagues(),
+            ...dateKeys.map((dk) => footballDataService.getMatches(dk)),
+          ])
+          const teamList = await footballDataService.getTeams()
+          const dedup = new Map<string, Match>()
+          for (const dayMatches of weekResults) {
+            for (const m of dayMatches) {
+              if (!dedup.has(m.id)) dedup.set(m.id, m)
+            }
+          }
+          setLeagues(leagueList)
+          setMatches(Array.from(dedup.values()))
+          setTeams(teamList)
+        } else {
+          const [leagueList, matchList, teamList] = await Promise.all([
+            footballDataService.getLeagues(),
+            footballDataService.getMatches(dateKey),
+            footballDataService.getTeams(),
+          ])
+          setLeagues(leagueList)
+          setMatches(matchList)
+          setTeams(teamList)
+        }
+      } catch {
+        setError('赛程加载失败，请稍后重试')
+      } finally {
+        setLoading(false)
+      }
+    },
+    [dateKeys],
+  )
 
   useEffect(() => {
     void loadData(selectedDate)
@@ -127,12 +181,11 @@ export function MatchesPage() {
       if (HOT_LEAGUE_IDS.has(m.leagueId)) return true
       const hName = teamMap.get(m.homeTeamId)?.name ?? ''
       const aName = teamMap.get(m.awayTeamId)?.name ?? ''
-      return HOT_TEAM_NAMES.has(hName) || HOT_TEAM_NAMES.has(aName)
+      return isHotTeamName(hName) || isHotTeamName(aName)
     },
     [teamMap],
   )
 
-  /** 统计当天各联赛的比赛数量，方便筛选条标注 */
   const matchCountByLeague = useMemo(() => {
     const map = new Map<string, number>()
     for (const m of matches) {
@@ -141,16 +194,15 @@ export function MatchesPage() {
     return map
   }, [matches])
 
-  const groupedMatches = useMemo(() => {
+  const filteredMatches = useMemo(() => {
     const followedSet = new Set(followedTeamIds)
     const keyword = searchText.trim().toLowerCase()
 
-    const filtered = matches.filter((m) => {
+    return matches.filter((m) => {
       const hName = (teamMap.get(m.homeTeamId)?.name ?? '').toLowerCase()
       const aName = (teamMap.get(m.awayTeamId)?.name ?? '').toLowerCase()
       const lName = (leagueMap.get(m.leagueId) ?? '').toLowerCase()
 
-      // 有搜索关键词时，全量检索当天所有联赛与球队
       if (keyword) {
         return (
           hName.includes(keyword) ||
@@ -160,36 +212,24 @@ export function MatchesPage() {
       }
 
       if (scope === 'following') {
-        if (!followedSet.has(m.homeTeamId) && !followedSet.has(m.awayTeamId)) {
-          return false
-        }
-      } else if (selectedLeagueId !== 'all') {
-        // 点进具体联赛时，完整展示该联赛当天的所有比赛
-        if (m.leagueId !== selectedLeagueId) return false
-      } else if (scope === 'hot') {
-        // 热门板块且未选特定联赛：仅展示焦点战与大赛
-        if (!isHotMatch(m)) return false
+        return followedSet.has(m.homeTeamId) || followedSet.has(m.awayTeamId)
+      }
+
+      if (selectedLeagueId !== 'all') {
+        return m.leagueId === selectedLeagueId
+      }
+
+      if (scope === 'hot' || selectedDate === 'week') {
+        return isHotMatch(m)
       }
 
       return true
     })
-
-    return leagues
-      .map((league) => ({
-        league,
-        items: filtered
-          .filter((m) => m.leagueId === league.id)
-          .sort(
-            (a, b) =>
-              new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime(),
-          ),
-      }))
-      .filter((group) => group.items.length > 0)
   }, [
-    leagues,
     matches,
     selectedLeagueId,
     scope,
+    selectedDate,
     followedTeamIds,
     searchText,
     teamMap,
@@ -197,16 +237,56 @@ export function MatchesPage() {
     isHotMatch,
   ])
 
+  /** 单日模式按联赛分组；近7天热门模式按北京时间日期分组 */
+  const groupedSections = useMemo(() => {
+    if (selectedDate === 'week') {
+      return dateKeys
+        .map((dk) => {
+          const label = formatDateTabLabel(dk, todayKey)
+          const items = filteredMatches
+            .filter((m) => getDateKey(m.kickoff) === dk)
+            .sort(
+              (a, b) =>
+                new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime(),
+            )
+          return {
+            key: dk,
+            title: `${label.top}（${label.bottom}）`,
+            items,
+            showLeagueTag: true,
+          }
+        })
+        .filter((g) => g.items.length > 0)
+    }
+
+    return leagues
+      .map((league) => ({
+        key: league.id,
+        title: league.name,
+        items: filteredMatches
+          .filter((m) => m.leagueId === league.id)
+          .sort(
+            (a, b) =>
+              new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime(),
+          ),
+        showLeagueTag: false,
+      }))
+      .filter((group) => group.items.length > 0)
+  }, [selectedDate, dateKeys, todayKey, leagues, filteredMatches])
+
   const handleSelectScope = (nextScope: MatchScope) => {
     setScope(nextScope)
     setSelectedLeagueId('all')
+    if (nextScope !== 'hot' && selectedDate === 'week') {
+      setSelectedDate(todayKey)
+    }
   }
 
   const handleSelectLeague = (leagueId: string) => {
     setSelectedLeagueId(leagueId)
     if (leagueId !== 'all' && scope === 'hot') {
-      // 点进具体联赛时自动切到完整联赛视图
       setScope('all')
+      if (selectedDate === 'week') setSelectedDate(todayKey)
     }
   }
 
@@ -251,6 +331,18 @@ export function MatchesPage() {
       </header>
 
       <div className="date-strip" role="tablist" aria-label="选择北京时间日期">
+        {scope === 'hot' && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedDate === 'week'}
+            className={`date-pill${selectedDate === 'week' ? ' active' : ''}`}
+            onClick={() => setSelectedDate('week')}
+          >
+            <span className="date-pill-top">近7天</span>
+            <span className="date-pill-bottom">豪门汇总</span>
+          </button>
+        )}
         {dateKeys.map((dateKey) => {
           const label = formatDateTabLabel(dateKey, todayKey)
           const active = dateKey === selectedDate
@@ -275,7 +367,7 @@ export function MatchesPage() {
           <input
             type="search"
             className="match-search-input"
-            placeholder="搜索当天比赛（如 阿森纳、曼城、U17、中国）"
+            placeholder="搜索比赛（如 阿森纳、曼城、U17、中国）"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
           />
@@ -313,7 +405,14 @@ export function MatchesPage() {
         )}
 
         {loading && (
-          <StateMessage type="loading" title="正在加载北京时间赛程..." />
+          <StateMessage
+            type="loading"
+            title={
+              selectedDate === 'week'
+                ? '正在汇总近 7 天豪门与国家队热门赛程...'
+                : '正在加载北京时间赛程...'
+            }
+          />
         )}
 
         {!loading && error && (
@@ -337,12 +436,12 @@ export function MatchesPage() {
                 actionLabel="去关注球队"
                 onAction={() => navigate('/me')}
               />
-            ) : groupedMatches.length === 0 ? (
+            ) : groupedSections.length === 0 ? (
               <StateMessage
                 type="empty"
                 title={
                   searchText.trim()
-                    ? '当天未搜到相关比赛'
+                    ? '未搜到相关比赛'
                     : scope === 'hot'
                       ? '当天暂无热门焦点赛程'
                       : scope === 'following'
@@ -350,37 +449,39 @@ export function MatchesPage() {
                         : '当天该联赛暂无比赛'
                 }
                 description={
-                  scope === 'hot' && matches.length > 0
-                    ? `当天共有 ${matches.length} 场其他赛事，可切到“全部”查看`
-                    : '可以切换上方其他日期（支持前3天~后3天）查看赛程'
+                  scope === 'hot' && selectedDate !== 'week'
+                    ? '可点左上角「近7天豪门汇总」一次看全近一周五大联赛豪门与国家队比赛'
+                    : '可以切换上方其他日期查看赛程'
                 }
                 actionLabel={
-                  scope === 'hot' && matches.length > 0
-                    ? '查看当天全部比赛'
+                  scope === 'hot' && selectedDate !== 'week'
+                    ? '查看近7天热门汇总'
                     : undefined
                 }
                 onAction={
-                  scope === 'hot' && matches.length > 0
-                    ? () => setScope('all')
+                  scope === 'hot' && selectedDate !== 'week'
+                    ? () => setSelectedDate('week')
                     : undefined
                 }
               />
             ) : (
-              groupedMatches.map(({ league, items }) => (
-                <div key={league.id} className="league-group">
+              groupedSections.map((group) => (
+                <div key={group.key} className="league-group">
                   <div className="league-group-head">
-                    <h2 className="league-group-title">{league.name}</h2>
+                    <h2 className="league-group-title">{group.title}</h2>
                     <span className="league-group-count">
-                      {items.length} 场
+                      {group.items.length} 场
                     </span>
                   </div>
                   <div className="match-list">
-                    {items.map((match) => {
+                    {group.items.map((match) => {
                       const home = teamMap.get(match.homeTeamId)
                       const away = teamMap.get(match.awayTeamId)
                       const homeName = home?.name ?? match.homeTeamId
                       const awayName = away?.name ?? match.awayTeamId
                       const bjTime = formatKickoffTime(match.kickoff)
+                      const lName =
+                        leagueMap.get(match.leagueId) ?? match.leagueId
 
                       return (
                         <Link
@@ -390,6 +491,7 @@ export function MatchesPage() {
                         >
                           <div className="match-card-meta">
                             <span className="match-bj-time">
+                              {group.showLeagueTag ? `${lName} · ` : ''}
                               北京时间 {bjTime}
                             </span>
                             {match.status === 'live' ? (

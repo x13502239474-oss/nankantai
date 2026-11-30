@@ -760,40 +760,63 @@ export function MatchDetailPage() {
               </div>
             )}
 
-            {/* 5. 比赛战报 */}
+            {/* 5. 比赛战报（虎扑/直播吧中文战报 + 自动汉化完整战报） */}
             {activeTab === 'report' && (
-              <div className="timeline-card">
-                <h2 className="timeline-heading">比赛战报</h2>
-                {!match.report ? (
-                  <p className="timeline-empty">
-                    {match.status === 'scheduled'
-                      ? '比赛尚未结束，完场后自动生成中文战报'
-                      : '本场暂未收录详细战报，可切换到“球迷讨论”查看虎扑/直播吧热帖'}
-                  </p>
-                ) : (
-                  <div className="report-body">
-                    <h3 className="report-headline">{match.report.headline}</h3>
-                    <div className="report-source">{match.report.source}</div>
-                    {match.report.summary && (
-                      <p className="report-summary">{match.report.summary}</p>
-                    )}
-                    {match.report.paragraphs.map((p, idx) => (
-                      <p key={idx} className="report-paragraph">
-                        {p}
-                      </p>
-                    ))}
-                    {match.report.sourceUrl && (
-                      <a
-                        href={match.report.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="report-origin-link"
-                      >
-                        查看英文原文战报 ↗
-                      </a>
-                    )}
+              <div className="detail-stack">
+                {match.discussions && match.discussions.length > 0 && (
+                  <div className="timeline-card">
+                    <h2 className="timeline-heading">
+                      虎扑 / 直播吧 中文战报与快讯
+                    </h2>
+                    <div className="discussion-links">
+                      {match.discussions.slice(0, 4).map((thread) => (
+                        <a
+                          key={thread.id}
+                          href={thread.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="discussion-thread"
+                        >
+                          <span
+                            className={`platform-badge platform-badge--${thread.platform === '虎扑' ? 'hupu' : 'zhibo8'}`}
+                          >
+                            {thread.platform}
+                          </span>
+                          <span className="discussion-thread-title">
+                            {thread.title}
+                          </span>
+                          <span className="discussion-arrow">↗</span>
+                        </a>
+                      ))}
+                    </div>
                   </div>
                 )}
+
+                <div className="timeline-card">
+                  <h2 className="timeline-heading">全场赛事战报（中文）</h2>
+                  {!match.report ? (
+                    <p className="timeline-empty">
+                      {match.status === 'scheduled'
+                        ? '比赛尚未结束，完场后自动生成中文战报'
+                        : '本场暂未收录详细战报，可查看上方虎扑/直播吧中文报道'}
+                    </p>
+                  ) : (
+                    <div className="report-body">
+                      <h3 className="report-headline">
+                        {match.report.headline}
+                      </h3>
+                      <div className="report-source">{match.report.source}</div>
+                      {match.report.summary && (
+                        <p className="report-summary">{match.report.summary}</p>
+                      )}
+                      {match.report.paragraphs.map((p, idx) => (
+                        <p key={idx} className="report-paragraph">
+                          {p}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 

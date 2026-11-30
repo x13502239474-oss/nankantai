@@ -7,7 +7,7 @@ import type { Article, ArticleRegion } from '../types/football'
 import { formatRelativeTime } from '../utils/time'
 import './NewsPage.css'
 
-type FeedTab = 'all' | 'domestic' | 'international' | 'following'
+type FeedTab = 'all' | 'international' | 'domestic' | 'following' | 'video'
 
 const DOMESTIC_SOURCES = new Set(['虎扑足球', '直播吧'])
 const TAB_STORAGE_KEY = 'nankantai:news_tab'
@@ -24,9 +24,10 @@ function readInitialTab(): FeedTab {
     const saved = window.sessionStorage.getItem(TAB_STORAGE_KEY)
     if (
       saved === 'all' ||
-      saved === 'domestic' ||
       saved === 'international' ||
-      saved === 'following'
+      saved === 'domestic' ||
+      saved === 'following' ||
+      saved === 'video'
     ) {
       return saved
     }
@@ -127,12 +128,21 @@ export function NewsPage() {
   }
 
   const visibleArticles = useMemo(() => {
-    if (activeTab === 'all') return articles
-    if (activeTab === 'domestic') {
-      return articles.filter((a) => getArticleRegion(a) === 'domestic')
+    if (activeTab === 'all') {
+      return articles.filter((a) => a.mediaType !== 'video')
     }
     if (activeTab === 'international') {
-      return articles.filter((a) => getArticleRegion(a) === 'international')
+      return articles.filter(
+        (a) => a.mediaType !== 'video' && getArticleRegion(a) === 'international',
+      )
+    }
+    if (activeTab === 'domestic') {
+      return articles.filter(
+        (a) => a.mediaType !== 'video' && getArticleRegion(a) === 'domestic',
+      )
+    }
+    if (activeTab === 'video') {
+      return articles.filter((a) => a.mediaType === 'video')
     }
     const followedSet = new Set(followedTeamIds)
     return articles.filter((article) =>
@@ -143,11 +153,17 @@ export function NewsPage() {
   const counts = useMemo(() => {
     let domestic = 0
     let international = 0
+    let video = 0
     for (const a of articles) {
-      if (getArticleRegion(a) === 'domestic') domestic += 1
-      else international += 1
+      if (a.mediaType === 'video') {
+        video += 1
+      } else if (getArticleRegion(a) === 'domestic') {
+        domestic += 1
+      } else {
+        international += 1
+      }
     }
-    return { domestic, international }
+    return { domestic, international, video }
   }, [articles])
 
   const pullHint = refreshing
@@ -177,7 +193,7 @@ export function NewsPage() {
           </button>
         </div>
 
-        <div className="news-tabs" role="tablist" aria-label="资讯板块">
+        <div className="news-tabs news-tabs--five" role="tablist" aria-label="资讯板块">
           <button
             type="button"
             role="tab"
@@ -190,20 +206,20 @@ export function NewsPage() {
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'domestic'}
-            className={`news-tab-btn${activeTab === 'domestic' ? ' active' : ''}`}
-            onClick={() => handleSelectTab('domestic')}
-          >
-            国内{counts.domestic > 0 ? ` (${counts.domestic})` : ''}
-          </button>
-          <button
-            type="button"
-            role="tab"
             aria-selected={activeTab === 'international'}
             className={`news-tab-btn${activeTab === 'international' ? ' active' : ''}`}
             onClick={() => handleSelectTab('international')}
           >
-            国际{counts.international > 0 ? ` (${counts.international})` : ''}
+            国际
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'domestic'}
+            className={`news-tab-btn${activeTab === 'domestic' ? ' active' : ''}`}
+            onClick={() => handleSelectTab('domestic')}
+          >
+            国内
           </button>
           <button
             type="button"
@@ -213,6 +229,15 @@ export function NewsPage() {
             onClick={() => handleSelectTab('following')}
           >
             关注
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'video'}
+            className={`news-tab-btn${activeTab === 'video' ? ' active' : ''}`}
+            onClick={() => handleSelectTab('video')}
+          >
+            视频{counts.video > 0 ? `(${counts.video})` : ''}
           </button>
         </div>
       </header>

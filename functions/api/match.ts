@@ -82,21 +82,26 @@ function stripHtml(html: string): string {
     .trim()
 }
 
-/** 批量翻译英文短句数组为简体中文（带编号精准对齐） */
-async function translateBatch(texts: string[]): Promise<string[]> {
+/** 批量翻译英文短句/长段落为简体中文（改用 POST + 分批避免 GET 长度超限导致回退英文） */
+async function translateChunkPost(texts: string[]): Promise<string[]> {
   if (texts.length === 0) return []
   const cleaned = texts.map((t) => t.replace(/\s+/g, ' ').trim())
   const joined = cleaned.map((t, i) => `@@${i}@@ ${t}`).join('\n')
 
   try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t&q=${encodeURIComponent(joined)}`
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+    const res = await fetch(
+      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        },
+        body: `q=${encodeURIComponent(joined)}`,
+        signal: AbortSignal.timeout(5500),
       },
-      signal: AbortSignal.timeout(4500),
-    })
+    )
     if (!res.ok) return cleaned
 
     const data = (await res.json()) as [Array<[string, string]>]
@@ -116,6 +121,38 @@ async function translateBatch(texts: string[]): Promise<string[]> {
   } catch {
     return cleaned
   }
+}
+
+async function translateBatch(texts: string[]): Promise<string[]> {
+  if (texts.length === 0) return []
+  // 控制每批最多 4 段且总字数不超过 1200 字，并行翻译确保 100% 成功转中文
+  const chunks: Array<{ start: number; items: string[] }> = []
+  let cur: string[] = []
+  let curStart = 0
+  let curLen = 0
+  for (let i = 0; i < texts.length; i += 1) {
+    const t = texts[i].slice(0, 600)
+    if (cur.length > 0 && (cur.length >= 4 || curLen + t.length > 1200)) {
+      chunks.push({ start: curStart, items: cur })
+      cur = []
+      curStart = i
+      curLen = 0
+    }
+    cur.push(t)
+    curLen += t.length
+  }
+  if (cur.length > 0) chunks.push({ start: curStart, items: cur })
+
+  const translatedChunks = await Promise.all(
+    chunks.map((c) => translateChunkPost(c.items)),
+  )
+  const out = [...texts]
+  chunks.forEach((c, ci) => {
+    translatedChunks[ci].forEach((val, offset) => {
+      out[c.start + offset] = val
+    })
+  })
+  return out
 }
 
 /** 构建技术统计项列表 */

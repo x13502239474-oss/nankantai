@@ -53,6 +53,10 @@
   background-color: var(--color-surface-muted);
 }
 
+.news-tabs--five {
+  grid-template-columns: repeat(5, 1fr);
+}
+
 .news-tab-btn {
   min-height: 36px;
   padding: 0 6px;
