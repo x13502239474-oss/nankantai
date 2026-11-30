@@ -789,6 +789,10 @@
   background-color: #2563eb;
 }
 
+.platform-badge--weibo {
+  background-color: #e67e22;
+}
+
 .platform-badge--tieba {
   background-color: #2932e1;
 }

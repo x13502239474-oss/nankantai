@@ -182,12 +182,17 @@ const STAT_DEFINITIONS: Array<{
   { key: 'goalAssists', label: '赛季助攻' },
 ]
 
-/** 从虎扑足球与直播吧抓取和本场两队相关的热门讨论帖 */
+/** 从虎扑足球、直播吧与微博足球大V抓取和本场两队相关的中文战报与热议帖 */
 async function fetchPlatformDiscussions(
   homeNameZh: string,
   awayNameZh: string,
 ): Promise<
-  Array<{ id: string; platform: '虎扑' | '直播吧'; title: string; url: string }>
+  Array<{
+    id: string
+    platform: '虎扑' | '直播吧' | '微博'
+    title: string
+    url: string
+  }>
 > {
   const keywords = new Set<string>()
   for (const name of [homeNameZh, awayNameZh]) {
@@ -292,11 +297,11 @@ async function fetchPlatformDiscussions(
   }
 
   const fetchBingPlatform = async (
-    site: string,
-    platform: '虎扑' | '直播吧',
+    query: string,
+    platform: '虎扑' | '直播吧' | '微博',
+    limit = 5,
   ) => {
-    const query = `site:${site} ${homeNameZh} ${awayNameZh}`
-    const url = `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=rss&mkt=zh-CN`
+    const url = `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=rss`
     const res = await fetch(url, {
       headers: {
         'User-Agent':
@@ -309,17 +314,20 @@ async function fetchPlatformDiscussions(
     const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? []
     const out: Array<{
       id: string
-      platform: '虎扑' | '直播吧'
+      platform: '虎扑' | '直播吧' | '微博'
       title: string
       url: string
       matched: boolean
     }> = []
-    for (const itemXml of items.slice(0, 5)) {
+    for (const itemXml of items.slice(0, limit)) {
       const tMatch = itemXml.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
       const lMatch = itemXml.match(/<link[^>]*>([\s\S]*?)<\/link>/i)
       const title = stripHtml(tMatch?.[1] || '')
       const link = stripHtml(lMatch?.[1] || '')
       if (!title || !link) continue
+      if (title.includes('懂球帝') || link.toLowerCase().includes('dongqiudi')) {
+        continue
+      }
       out.push({
         id: `bing_${platform}_${out.length}_${title.slice(0, 8)}`,
         platform,
@@ -331,20 +339,31 @@ async function fetchPlatformDiscussions(
     return out
   }
 
-  const [hupuRes, z8Res, bingHupuRes, bingZ8Res] = await Promise.allSettled([
-    fetchHupu(),
-    fetchZhibo8(),
-    fetchBingPlatform('hupu.com', '虎扑'),
-    fetchBingPlatform('zhibo8.com', '直播吧'),
-  ])
+  const [hupuRes, z8Res, bingHupuRes, bingZ8Res, bingWeiboRes] =
+    await Promise.allSettled([
+      fetchHupu(),
+      fetchZhibo8(),
+      fetchBingPlatform(`site:hupu.com ${homeNameZh} ${awayNameZh}`, '虎扑', 5),
+      fetchBingPlatform(
+        `site:zhibo8.com ${homeNameZh} ${awayNameZh}`,
+        '直播吧',
+        5,
+      ),
+      fetchBingPlatform(
+        `${homeNameZh} ${awayNameZh} 微博 足球 战报`,
+        '微博',
+        4,
+      ),
+    ])
   const all = [
     ...(bingHupuRes.status === 'fulfilled' ? bingHupuRes.value : []),
     ...(bingZ8Res.status === 'fulfilled' ? bingZ8Res.value : []),
+    ...(bingWeiboRes.status === 'fulfilled' ? bingWeiboRes.value : []),
     ...(hupuRes.status === 'fulfilled' ? hupuRes.value : []),
     ...(z8Res.status === 'fulfilled' ? z8Res.value : []),
   ]
 
-  // 去重并优先返回明确提到本场主客队的虎扑/直播吧战报与讨论帖
+  // 去重并优先返回明确提到本场主客队的虎扑/直播吧/微博战报与讨论帖
   const seenTitles = new Set<string>()
   const uniqueAll = all.filter((x) => {
     const k = x.title.toLowerCase()
@@ -357,7 +376,7 @@ async function fetchPlatformDiscussions(
   const fallback = uniqueAll.filter((x) => !x.matched)
   const picked = (
     matched.length >= 4 ? matched : [...matched, ...fallback]
-  ).slice(0, 10)
+  ).slice(0, 12)
 
   return picked.map(({ id, platform, title, url }) => ({
     id,

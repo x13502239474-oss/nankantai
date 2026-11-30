@@ -88,10 +88,10 @@ export interface MatchReport {
   sourceUrl?: string
 }
 
-/** 外部球迷讨论帖（虎扑/直播吧） */
+/** 外部球迷讨论帖与战报（虎扑/直播吧/微博） */
 export interface FanDiscussionThread {
   id: string
-  platform: '虎扑' | '直播吧'
+  platform: '虎扑' | '直播吧' | '微博'
   title: string
   url: string
 }

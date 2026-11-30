@@ -791,18 +791,18 @@ export function MatchDetailPage() {
               </div>
             )}
 
-            {/* 5. 比赛战报（纯国内虎扑/直播吧中文战报，不展示英文源战报） */}
+            {/* 5. 比赛战报（纯国内虎扑/直播吧/微博中文战报与大V点评） */}
             {activeTab === 'report' && (
               <div className="detail-stack">
                 <div className="timeline-card">
                   <h2 className="timeline-heading">
-                    虎扑 / 直播吧 中文赛事战报
+                    虎扑 / 直播吧 / 微博 中文赛事战报
                   </h2>
                   {!match.discussions || match.discussions.length === 0 ? (
                     <p className="timeline-empty">
                       {match.status === 'scheduled'
-                        ? '比赛尚未结束，完场后将同步虎扑与直播吧中文战报'
-                        : '暂未抓取到本场虎扑/直播吧战报，可前往下方双方专区查看'}
+                        ? '比赛尚未结束，完场后将同步虎扑、直播吧与微博中文战报'
+                        : '暂未抓取到本场中文战报，可前往下方双方专区查看'}
                     </p>
                   ) : (
                     <div className="discussion-links">
@@ -815,7 +815,7 @@ export function MatchDetailPage() {
                           className="discussion-thread"
                         >
                           <span
-                            className={`platform-badge platform-badge--${thread.platform === '虎扑' ? 'hupu' : 'zhibo8'}`}
+                            className={`platform-badge platform-badge--${thread.platform === '虎扑' ? 'hupu' : thread.platform === '微博' ? 'weibo' : 'zhibo8'}`}
                           >
                             {thread.platform}
                           </span>
@@ -894,7 +894,7 @@ export function MatchDetailPage() {
 
                 <div className="timeline-card">
                   <h2 className="timeline-heading">
-                    虎扑 / 直播吧 球迷热议
+                    虎扑 / 直播吧 / 微博 球迷热议
                   </h2>
                   {!match.discussions || match.discussions.length === 0 ? (
                     <p className="timeline-empty">暂无关联平台热帖</p>
@@ -909,7 +909,7 @@ export function MatchDetailPage() {
                           className="discussion-thread"
                         >
                           <span
-                            className={`platform-badge platform-badge--${thread.platform === '虎扑' ? 'hupu' : 'zhibo8'}`}
+                            className={`platform-badge platform-badge--${thread.platform === '虎扑' ? 'hupu' : thread.platform === '微博' ? 'weibo' : 'zhibo8'}`}
                           >
                             {thread.platform}
                           </span>

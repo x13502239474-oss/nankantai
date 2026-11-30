@@ -53,6 +53,13 @@ const SOCIAL_PUNDIT_SOURCES = [
   { name: 'X · 利物浦动态', actor: 'lfcnews.bsky.social', limit: 3 },
 ] as const
 
+const WEIBO_PUNDIT_SOURCES = [
+  { name: '微博 · 詹俊', query: '詹俊 微博 足球', limit: 6 },
+  { name: '微博 · 天下足球', query: '天下足球', limit: 5 },
+  { name: '微博 · 英国足球各种事', query: '英国足球各种事', limit: 5 },
+  { name: '微博 · 足球报', query: '足球报 微博', limit: 5 },
+] as const
+
 const BILIBILI_CREATOR_SOURCES = [
   { label: 'B站 · 詹俊', keyword: '詹俊 足球', limit: 5 },
   { label: 'B站 · 王楚琪', keyword: '王楚琪 足球', limit: 5 },
@@ -224,7 +231,7 @@ async function translateEnglishArticles(
   const targets = articles.filter((a) => a._needsTranslate)
   if (targets.length === 0) return articles
 
-  const BATCH_SIZE = 18
+  const BATCH_SIZE = 22
   const batches: NewsArticle[][] = []
   for (let i = 0; i < targets.length; i += BATCH_SIZE) {
     batches.push(targets.slice(i, i + BATCH_SIZE))
@@ -798,6 +805,75 @@ async function fetchBilibiliCreatorVideos(
   return list
 }
 
+/** 抓取新浪微博足球名记 / 博主热门动态（詹俊、天下足球、英国足球各种事、足球报等） */
+async function fetchWeiboPunditNews(
+  sourceName: string,
+  query: string,
+  limit: number,
+): Promise<NewsArticle[]> {
+  const url = `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=rss`
+  const res = await fetch(url, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    },
+    signal: AbortSignal.timeout(4500),
+  })
+  if (!res.ok) return []
+
+  const xml = await res.text()
+  const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? []
+  const list: NewsArticle[] = []
+
+  for (const itemXml of items) {
+    const title = stripHtml(extractTag(itemXml, 'title'))
+    const link = extractTag(itemXml, 'link').trim()
+    const desc = stripHtml(extractTag(itemXml, 'description'))
+    const pubDate = extractTag(itemXml, 'pubDate')
+    const rawSource = stripHtml(extractTag(itemXml, 'news:Source'))
+    if (!title) continue
+    if (
+      rawSource.includes('懂球帝') ||
+      link.toLowerCase().includes('dongqiudi') ||
+      title.includes('懂球帝')
+    ) {
+      continue
+    }
+    if (isNonFootballSport(title, desc, link)) continue
+
+    const parsedMs = pubDate ? new Date(pubDate).getTime() : Date.now()
+    const publishedAt = Number.isNaN(parsedMs)
+      ? new Date().toISOString()
+      : new Date(Math.min(parsedMs, Date.now())).toISOString()
+    const summary =
+      desc.slice(0, 180) ||
+      `来自${sourceName}的足球热点评论与资讯，点击下方可阅读原文。`
+
+    list.push({
+      id: hashId('weibo', `${sourceName}_${link || title}`),
+      title,
+      summary,
+      body: [
+        summary,
+        `来源：${sourceName}${rawSource ? `（${rawSource}）` : ''}｜发布时间：${new Date(publishedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}。`,
+        '点击下方“阅读原报道”可查看完整评论与全文。',
+      ].join('\n\n'),
+      source: sourceName,
+      region: 'domestic',
+      sourceUrl: link || undefined,
+      mediaType: 'article',
+      publishedAt,
+      tag: inferTag(`${title} ${summary}`),
+      relatedTeamIds: matchRelatedTeamIds(`${title} ${summary}`),
+      _needsTranslate: false,
+    })
+
+    if (list.length >= limit) break
+  }
+
+  return list
+}
+
 export async function onRequestGet(context: CfContext): Promise<Response> {
   const reqUrl = new URL(context.request.url)
   const force = reqUrl.searchParams.get('force') === '1'
@@ -808,6 +884,9 @@ export async function onRequestGet(context: CfContext): Promise<Response> {
     fetchHupuNews(),
     fetchZhibo8News(),
     fetchSinaFootballNews(),
+    ...WEIBO_PUNDIT_SOURCES.map((src) =>
+      fetchWeiboPunditNews(src.name, src.query, src.limit),
+    ),
     ...BILIBILI_CREATOR_SOURCES.map((src) =>
       fetchBilibiliCreatorVideos(src.label, src.keyword, src.limit, biliCookie),
     ),
